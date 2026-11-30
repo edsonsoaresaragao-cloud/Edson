@@ -45,7 +45,7 @@ jobs:
             sleep 1
           done
           curl -fsS 'http://localhost:3100/api/health'
-          npx playwright test tests/browser/site-health.spec.ts tests/browser/portal.spec.ts tests/browser/automatic-transmission.spec.ts tests/browser/automotive-quality.spec.ts --grep 'rotas públicas|navegação do cabeçalho|página inicial|cadastro e sessão|administrador cria|P, N, ré' --reporter=line
+          npx playwright test tests/browser/site-health.spec.ts tests/browser/portal.spec.ts tests/browser/automatic-transmission.spec.ts tests/browser/automotive-quality.spec.ts --grep 'rotas públicas|navegação do cabeçalho|página inicial|cadastro e sessão|administrador cria|P, N, ré|notificações' --reporter=line
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

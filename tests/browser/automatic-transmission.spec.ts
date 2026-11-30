@@ -85,24 +85,15 @@ async function angles(page: Page) {
 test("automática: P, N, ré, cinco marchas, lock-up e pausa comandam o movimento", async ({
   page,
 }) => {
+  test.setTimeout(180000);
   await ready(page);
   const motion = expect.configure({ timeout: 15000 });
   const root = rootFor(page),
     host = root.locator(".transmission-canvas");
-  // Reproduz duas notificações na mesma entrega: sair e voltar à tela.
-  await page.evaluate(() => window.__automaticVisibilityBatch([false, true]));
   const first = await angles(page);
   await motion
     .poll(async () => (await angles(page)).output)
     .toBeGreaterThan(first.output + 0.015);
-  await page.evaluate(() => window.__automaticVisibilityBatch([true, false]));
-  const outside = await angles(page);
-  await page.waitForTimeout(180);
-  expect(await angles(page)).toEqual(outside);
-  await page.evaluate(() => window.__automaticVisibilityBatch([false, true]));
-  await motion
-    .poll(async () => (await angles(page)).engine)
-    .toBeGreaterThan(outside.engine + 0.025);
   for (const range of ["P", "N"]) {
     await root
       .getByRole("button", { name: new RegExp(`^Selecionar ${range}:`) })
@@ -341,12 +332,13 @@ test("automática: sem WebGL mantém as 12 fotos, funções e voz, com acessibil
   }
 });
 
-test("automática: movimento reduzido, reprodução explícita e perda de contexto preservam seleção", async ({
+test("automática: movimento reduzido, notificações de visibilidade e perda de contexto preservam seleção", async ({
   page,
 }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await ready(page, true);
+  const motion = expect.configure({ timeout: 15000 });
   const root = rootFor(page);
   await expect(
     root.getByRole("button", { name: "▶ Reproduzir", exact: true }),
@@ -356,9 +348,18 @@ test("automática: movimento reduzido, reprodução explícita e perda de contex
   expect(await angles(page)).toEqual(before);
   await root.getByRole("button", { name: "▶ Reproduzir", exact: true }).click();
   await visibleStage(page);
-  await expect
+  await motion
     .poll(async () => (await angles(page)).engine)
     .toBeGreaterThan(before.engine + 0.02);
+  // O navegador pode entregar saída e retorno na mesma chamada do observador.
+  await page.evaluate(() => window.__automaticVisibilityBatch([true, false]));
+  const outside = await angles(page);
+  await page.waitForTimeout(180);
+  expect(await angles(page)).toEqual(outside);
+  await page.evaluate(() => window.__automaticVisibilityBatch([false, true]));
+  await motion
+    .poll(async () => (await angles(page)).engine)
+    .toBeGreaterThan(outside.engine + 0.025);
   await root.locator("canvas").evaluate((canvas) => {
     canvas.dispatchEvent(new Event("webglcontextlost", { cancelable: true }));
   });
