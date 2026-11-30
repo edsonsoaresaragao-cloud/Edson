@@ -8,25 +8,44 @@ ambiente não responderam. Não é necessário transferir o registro de um domí
 para apontar seu DNS à VPS. O subdomínio `onrender.com` pertence ao Render e não
 pode ser transferido.
 
-## Estado da migração
+## Instalação escolhida
 
-Em 30/11/2026, o banco Render `edson-oficina-db` está suspenso por cobrança,
-com PostgreSQL **18** e expiração registrada em 24/11. O titular solicitou
-preservação dos dados e informou não possuir backup. O banco deve ser recuperado
-no provedor antes da exportação; criar outro banco e executar seed não recupera
-usuários, matrículas, progresso ou acessos.
+O titular escolheu concluir na Hostinger **sem reativar o Render**. O instalador
+cria um PostgreSQL novo e independente, aplica as migrations e cadastra os
+conteúdos iniciais do código. PDFs, imagens, catálogos e aulas versionados no
+projeto acompanham a instalação. Usuários, senhas, matrículas, progresso,
+contadores e conteúdos que existam apenas no banco suspenso do Render não são
+recuperados. Uploads de um bucket externo também não estão no Git.
 
-A documentação atual do Render informa uma janela de 14 dias após a expiração
-para trocar o plano; depois disso o banco e seus dados são excluídos. Para a
-expiração registrada, a previsão dessa janela é **08/12/2026**. Confira o prazo
-no painel do banco e priorize a recuperação. Referência:
-<https://render.com/docs/free#30-day-limit>.
+O banco anterior não é modificado por esses comandos. Não é necessário
+reativá-lo nem contratar outro plano no Render para executar a instalação nova.
 
 Esta configuração **não comprova implantação no servidor**. O acesso SSH à VPS
 foi recusado no ambiente de execução e a liberação de rede não foi aprovada.
 Não há conexão ativa com o console web do titular.
 
-## Configuração preparada
+## Instalar pelo console da VPS
+
+Abra o Console web da VPS Hostinger como root. Baixe o instalador do repositório
+do titular e execute-o, preferencialmente fixando o URL no commit revisado:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/edsonsoaresaragao-cloud/Edson/main/scripts/install-hostinger.sh -o /tmp/instalar-edson.sh
+bash /tmp/instalar-edson.sh edson-oficina.com.br
+```
+
+O instalador baixa/atualiza o código em `/opt/edson-oficina`, conserva `.env`,
+constrói a imagem, prepara o banco novo e pede e-mail e senha do administrador
+**no terminal da VPS**. A senha fica oculta durante a digitação e é transmitida
+ao contêiner por um arquivo privado temporário, apagado ao terminar. Nenhum
+administrador existente tem sua senha alterada. O comando pode ser retomado
+se uma execução parar; volumes ou configurações existentes não são apagados.
+
+Depois inicia web, worker e Caddy, verifica a aplicação local e tenta conferir
+HTTPS. DNS ou emissão de certificado pendentes são informados sem recriar o
+banco. Não são solicitadas nem usadas credenciais do Render.
+
+## Configuração e execução por etapas
 
 `compose.hostinger.yaml` complementa `compose.prod.yaml`, usa o projeto separado
 `edson-hostinger`, PostgreSQL 18 e um volume novo montado em `/var/lib/postgresql`,
@@ -42,42 +61,34 @@ execute no diretório do projeto:
 ```bash
 bash scripts/hostinger.sh prepare edson-oficina.com.br
 bash scripts/hostinger.sh build
+bash scripts/hostinger.sh init-new
+bash scripts/hostinger.sh admin
 ```
 
 `prepare` cria `.env` com permissão 600 e segredos aleatórios locais, sem exibi-los,
-e recusa sobrescrever uma configuração existente. Copie as integrações da origem
-para esse arquivo por canal seguro: S3, YouTube, SMTP e chaves das buscas/IA que
-estiverem habilitadas. Preserve o bucket de produção e seus objetos ou execute
-uma migração independente de todos os objetos e suas chaves. Os PDFs e imagens
-versionados acompanham o código; uploads em S3 não estão no Git nem no dump SQL.
+e recusa sobrescrever uma configuração existente. Configure nesse arquivo as
+integrações que quiser habilitar: S3, YouTube, SMTP e chaves das buscas/IA. Se
+reutilizar um bucket de produção, preserve seus objetos e credenciais. Esses
+serviços não são presumidos como habilitados pelo simples funcionamento do site.
 
 Não copie para a nova `DATABASE_URL` o hostname interno do Render. O Compose usa
 `db:5432`, com a senha local. Um novo `SESSION_SECRET` exige novo login, preservando
-as senhas e as contas restauradas. Não compartilhe arquivos `.env`, dumps ou
+as senhas e as contas quando restauradas de um backup. Não compartilhe arquivos `.env`, dumps ou
 credenciais no Git, nos argumentos de comandos ou em mensagens do chat.
 
-## Recuperar e exportar a origem
+## Restauração opcional de um backup existente
 
-1. Reative o banco existente pelo fluxo autorizado do Render. Caso exija troca
-   de plano, confira o custo e obtenha a autorização do titular para essa cobrança.
-   Não apague o banco nem os recursos antigos.
-2. Pare as gravações e o worker da origem durante a cópia final. Faça uma cópia
-   inicial para testar a restauração antes de iniciar essa janela.
-3. Exporte usando **pg_dump 18**, formato custom `-Fc`, sem owner e ACL. Guarde
-   as credenciais em um arquivo privado `.pgpass`/serviço PostgreSQL ou pelo canal
-   seguro do provedor, exigindo TLS para a conexão externa. A lista de IPs externa
-   atualmente está fechada; não abra `0.0.0.0/0`. Se necessário, autorize somente
-   o IP de origem confirmado para a exportação ou use a rede privada do Render.
-4. Gere um checksum no diretório do dump, usando somente o nome do arquivo:
+Este caminho substitui `init-new` quando houver um backup real e o destino estiver
+vazio. Não é uma etapa obrigatória da instalação escolhida. Use um dump criado
+por **pg_dump 18**, formato custom `-Fc`, sem owner e ACL. Gere um checksum no
+diretório do dump, usando somente o nome do arquivo:
 
 ```bash
 sha256sum edson-render.dump > edson-render.dump.sha256
 ```
 
-5. Copie dump e checksum por canal privado. Compare as contagens de usuários,
-   conteúdos, cursos, matrículas, progresso e contadores, além dos objetos S3.
-
-## Restaurar e publicar
+Copie dump e checksum por canal privado. Compare as contagens de usuários,
+conteúdos, cursos, matrículas, progresso e contadores, além dos objetos S3.
 
 ```bash
 bash scripts/hostinger.sh restore /CAMINHO-PRIVADO/edson-render.dump
@@ -87,6 +98,8 @@ O comando confere checksum e formato, recusa um destino não vazio e restaura em
 uma transação. Não executa `DROP`, `--clean`, seed ou criação de administrador.
 Registra a identidade do volume restaurado para impedir a publicação posterior
 de um banco diferente. As migrations do projeto são aplicadas depois da cópia.
+
+## DNS e publicação
 
 Depois de conferir a restauração e as integrações, aponte o domínio para o IP
 da VPS, valide o DNS e libere as portas 80/443 para HTTP e HTTPS. Mantenha SSH
@@ -103,12 +116,12 @@ bash scripts/hostinger.sh start
 bash scripts/hostinger.sh status
 ```
 
-Confira HTTPS e `/api/health`; login com uma conta restaurada; administração;
-listagem e visualização das aulas/PDFs; matrículas e progresso existentes;
+Confira HTTPS e `/api/health`; login do administrador; administração;
+listagem e visualização das aulas/PDFs; matrículas e progresso;
 contador; upload/download S3; fila do worker; e-mail e buscas configuradas.
-Não exclua nem cancele o Render antes de validar os dados e manter uma cópia
-externa recuperável. Se houver erro, mantenha a origem e trate o destino sem
-apagar volumes ou executar rollback de migrations automaticamente.
+Mantenha uma cópia externa recuperável dos dados da nova instalação. Se houver
+erro, trate o destino sem apagar volumes ou executar rollback de migrations
+automaticamente.
 
 ## Backup da VPS
 
@@ -131,3 +144,10 @@ checksum incorreto, arquivo inválido, backup de outra aplicação, restauraçã
 em banco ocupado e início após troca da identidade do volume. Os recursos de
 teste foram removidos; nenhum dado do Render ou da VPS participou desse teste.
 O build e a validação funcional no destino continuam pendentes de acesso real.
+
+O fluxo de banco novo também foi exercitado com PostgreSQL 18 real e um
+contêiner de aplicação de teste para migrations, seed e criação de administrador.
+Foi conferida a retomada após falha, recusa de banco alheio, preservação de contas
+na repetição, senha oculta no terminal, montagem do segredo com modo 400 para
+UID 1000 e remoção do arquivo após o cadastro. Esse teste de orquestração não
+substitui o build da aplicação e a validação de DNS/HTTPS no servidor de destino.
