@@ -1,0 +1,122 @@
+#!/usr/bin/env bash
+# Migration preserves the existing Render database. No seed or empty-site path.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+umask 077
+
+die() { printf '%s\n' "$*" >&2; exit 1; }
+compose() {
+  docker compose --env-file .env -f compose.prod.yaml -f compose.hostinger.yaml "$@"
+}
+configured() {
+  [ -f .env ] || die 'Execute primeiro: bash scripts/hostinger.sh prepare dominio-completo'
+  compose config --quiet
+}
+sql() { compose exec -T db psql -X -v ON_ERROR_STOP=1 -At -U edson -d edson -c "$1"; }
+db_identity() { sql 'SELECT system_identifier FROM pg_control_system()'; }
+check_schema() {
+  [ "$(sql "SELECT count(*) FROM (VALUES ('public.\"User\"'), ('public.\"Content\"'), ('public._prisma_migrations')) AS t(name) WHERE to_regclass(name) IS NOT NULL")" = 3 ] ||
+    die 'O backup restaurado não contém as tabelas esperadas do EDSON OFICINA.'
+}
+case "${1:-help}" in
+  prepare)
+    domain="${2:-}"
+    # A domain is public configuration, not a URL, credential or shell fragment.
+    [[ ${#domain} -le 253 && "$domain" =~ ^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)+$ ]] ||
+      die 'Informe um domínio completo, sem https:// ou caminho; por exemplo edson-oficina.com.br.'
+    IFS='.' read -r -a labels <<< "$domain"
+    for label in "${labels[@]}"; do
+      [ "${#label}" -le 63 ] || die 'Um dos rótulos do domínio excede 63 caracteres.'
+    done
+    [ ! -e .env ] && [ ! -L .env ] || die 'O arquivo .env já existe; nenhuma configuração foi substituída.'
+    command -v openssl >/dev/null || die 'Instale openssl antes de preparar a configuração.'
+    pg_password="$(openssl rand -hex 24)"
+    session_secret="$(openssl rand -hex 48)"
+    # noclobber also prevents replacing a file created during this operation.
+    (
+      set -o noclobber
+      while IFS= read -r line || [ -n "$line" ]; do
+        case "$line" in
+          DOMAIN=*) printf 'DOMAIN=%s\n' "$domain" ;;
+          APP_URL=*) printf 'APP_URL=https://%s\n' "$domain" ;;
+          POSTGRES_PASSWORD=*) printf 'POSTGRES_PASSWORD=%s\n' "$pg_password" ;;
+          DATABASE_URL=*) printf 'DATABASE_URL=postgresql://edson:%s@db:5432/edson\n' "$pg_password" ;;
+          SESSION_SECRET=*) printf 'SESSION_SECRET=%s\n' "$session_secret" ;;
+          # Existing production S3 credentials must be copied from the source.
+          # Do not point a production deployment at localhost's dev emulator.
+          S3_ENDPOINT=*|S3_PUBLIC_ENDPOINT=*) printf '%s=\n' "${line%%=*}" ;;
+          *) printf '%s\n' "$line" ;;
+        esac
+      done < .env.example > .env
+    )
+    chmod 600 .env
+    printf '%s\n' 'Configuração privada criada. Copie para .env as integrações da origem, por canal seguro.'
+    printf '%s\n' 'O banco não foi iniciado e o portal ainda não foi publicado.'
+    ;;
+  build)
+    configured
+    compose build web
+    ;;
+  restore)
+    configured
+    dump="${2:-}"
+    [ -f "$dump" ] && [ -r "$dump" ] || die 'Informe um backup PostgreSQL custom (-Fc) legível.'
+    [ -s "$dump.sha256" ] || die 'Falta o arquivo de checksum: BACKUP.dump.sha256'
+    # Hash the selected archive itself: do not trust a manifest's filename to
+    # choose what is checked. Credentials or unrelated files are never read.
+    expected_checksum="$(awk 'NR == 1 { print $1 }' "$dump.sha256")"
+    [[ "$expected_checksum" =~ ^[a-fA-F0-9]{64}$ ]] || die 'Checksum SHA-256 inválido.'
+    actual_checksum="$(sha256sum < "$dump")"
+    [ "${actual_checksum%% *}" = "${expected_checksum,,}" ] || die 'O checksum do backup não confere; restauração recusada.'
+    compose up -d --wait db
+    # Read the archive before performing any restore. Never use --clean.
+    toc="$(compose exec -T db pg_restore --list < "$dump")"
+    for table in User Content _prisma_migrations; do
+      printf '%s\n' "$toc" | awk -v name="$table" '
+        $4 == "TABLE" && $5 == "public" && $6 == name { found = 1 }
+        END { exit !found }
+      ' || die 'O arquivo não contém as tabelas esperadas do EDSON OFICINA; restauração recusada.'
+    done
+    [ "$(sql "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind IN ('r','p','v','m','S','f')")" = 0 ] ||
+      die 'O banco de destino já contém objetos. Restauração recusada; nenhum objeto foi apagado.'
+    compose exec -T db pg_restore --exit-on-error --single-transaction --no-owner --no-privileges -U edson -d edson < "$dump"
+    check_schema
+    mkdir -p .cache/hostinger
+    chmod 700 .cache/hostinger
+    db_identity > .cache/hostinger/restored-db
+    printf '%s\n' 'Backup restaurado. Confira as contagens com o relatório antes de iniciar o portal.'
+    sql 'SELECT '\''User'\'', count(*) FROM "User" UNION ALL SELECT '\''Content'\'', count(*) FROM "Content"'
+    ;;
+  start)
+    configured
+    [ -s .cache/hostinger/restored-db ] || die 'Publicação bloqueada: primeiro restaure e confira o banco de origem.'
+    compose up -d --wait db
+    [ "$(db_identity)" = "$(cat .cache/hostinger/restored-db)" ] || die 'O volume do banco mudou desde a restauração; publicação bloqueada.'
+    check_schema
+    compose up -d --wait web worker proxy
+    printf '%s\n' 'Contêineres iniciados. Valide HTTPS, dados e integrações; o serviço antigo ainda deve ser preservado.'
+    ;;
+  status)
+    configured
+    compose ps
+    ;;
+  backup)
+    configured
+    backup_dir="${BACKUP_DIR:-./backups}"
+    mkdir -p "$backup_dir"
+    chmod 700 "$backup_dir"
+    backup_name="edson-hostinger-$(date -u +%Y%m%dT%H%M%SZ)-$$.dump"
+    backup_file="$backup_dir/$backup_name"
+    compose exec -T db pg_dump -Fc --no-owner --no-acl -U edson -d edson > "$backup_file.partial"
+    compose exec -T db pg_restore --list < "$backup_file.partial" >/dev/null
+    mv "$backup_file.partial" "$backup_file"
+    (cd "$backup_dir" && sha256sum "$backup_name" > "$backup_name.sha256")
+    printf '%s\n' 'Backup e checksum criados. Copie ambos para armazenamento externo protegido.'
+    ;;
+  help|--help|-h)
+    printf '%s\n' \
+      'Uso: bash scripts/hostinger.sh prepare DOMINIO | build | restore BACKUP.dump | start | status | backup' \
+      'A migração exige um backup real do banco atual. Nunca inicializa um portal vazio ou substitui .env.'
+    ;;
+  *) die 'Comando desconhecido. Consulte: bash scripts/hostinger.sh help' ;;
+esac

@@ -1,0 +1,21 @@
+# Use with: docker compose -f compose.prod.yaml -f compose.hostinger.yaml ...
+# Separate project and volume: never mount an existing PostgreSQL 17 volume in 18.
+name: edson-hostinger
+services:
+  db:
+    image: postgres:18-alpine
+    volumes: !override ["postgres18:/var/lib/postgresql"]
+    mem_limit: 512m
+  web:
+    mem_limit: 1g
+    # The standalone server changes cwd to its own directory. Its image cache
+    # needs a writable location even with the rest of the filesystem read-only.
+    tmpfs: !override
+      - /tmp
+      - /app/.next/standalone/.next/cache:uid=1000,gid=1000,size=128m
+  worker:
+    # KVM 1 has one vCPU; the generic production limit of 2 CPUs is invalid here.
+    cpus: 0.75
+    mem_limit: 2g
+volumes:
+  postgres18:
