@@ -5,7 +5,7 @@ umask 077
 die() { printf '%s\n' "$*" >&2; exit 1; }
 
 [ "$(id -u)" = 0 ] || die 'Execute no console web da sua VPS como root.'
-domain="${1:-edson-oficina.com.br}"
+domain="${1:-edson-oficina.tech}"
 [[ "$domain" =~ ^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)+$ ]] || die 'Informe um domínio completo, sem https://.'
 command -v docker >/dev/null || die 'Docker ausente. Use o modelo Ubuntu com Docker da Hostinger.'
 docker compose version >/dev/null

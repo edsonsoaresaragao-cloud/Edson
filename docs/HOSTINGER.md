@@ -1,10 +1,10 @@
 # Migração do EDSON OFICINA para Hostinger
 
 Destino solicitado: VPS KVM 1, Docker, Ubuntu, Campinas. O titular definiu
-**https://edson-oficina.com.br** como endereço do site. O IP da VPS informado no
-painel Hostinger é **189.24.33.119**. A propriedade/registro e o apontamento DNS
-do domínio ainda não foram verificados; as consultas públicas e o resolvedor do
-ambiente não responderam. Não é necessário transferir o registro de um domínio
+**https://edson-oficina.tech** como endereço do site e confirmou o registro na
+Hostinger. O IP da VPS informado no painel é **189.24.33.119**. O apontamento DNS
+ainda não foi verificado externamente; as consultas do ambiente não responderam.
+Não é necessário transferir o registro de um domínio
 para apontar seu DNS à VPS. O subdomínio `onrender.com` pertence ao Render e não
 pode ser transferido.
 
@@ -20,9 +20,11 @@ recuperados. Uploads de um bucket externo também não estão no Git.
 O banco anterior não é modificado por esses comandos. Não é necessário
 reativá-lo nem contratar outro plano no Render para executar a instalação nova.
 
-Esta configuração **não comprova implantação no servidor**. O acesso SSH à VPS
-foi recusado no ambiente de execução e a liberação de rede não foi aprovada.
-Não há conexão ativa com o console web do titular.
+O titular executou o instalador na VPS e mostrou banco, web e worker saudáveis,
+administrador criado e a aplicação respondendo localmente. O certificado falhou
+porque o domínio anterior `.com.br` retornava NXDOMAIN. O domínio `.tech` foi
+registrado depois; sua troca na VPS, DNS e emissão de HTTPS ainda precisam ser
+concluídos. Não há conexão administrativa direta com o console do titular.
 
 ## Instalar pelo console da VPS
 
@@ -31,7 +33,7 @@ do titular e execute-o, preferencialmente fixando o URL no commit revisado:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/edsonsoaresaragao-cloud/Edson/main/scripts/install-hostinger.sh -o /tmp/instalar-edson.sh
-bash /tmp/instalar-edson.sh edson-oficina.com.br
+bash /tmp/instalar-edson.sh edson-oficina.tech
 ```
 
 O instalador baixa/atualiza o código em `/opt/edson-oficina`, conserva `.env`,
@@ -44,6 +46,29 @@ se uma execução parar; volumes ou configurações existentes não são apagado
 Depois inicia web, worker e Caddy, verifica a aplicação local e tenta conferir
 HTTPS. DNS ou emissão de certificado pendentes são informados sem recriar o
 banco. Não são solicitadas nem usadas credenciais do Render.
+
+## Aplicar o domínio registrado à instalação existente
+
+Na zona DNS do domínio `edson-oficina.tech`, ajuste o registro A de nome `@` para
+`189.24.33.119`. Edite o registro existente em vez de adicionar outro destino
+para o mesmo nome. Confira possíveis AAAA e preserve os registros de e-mail.
+
+No console da VPS, a instalação existente pode receber o domínio sem recriar
+banco, usuário ou senha:
+
+```bash
+cd /opt/edson-oficina
+git pull --ff-only origin main
+bash scripts/hostinger.sh set-domain edson-oficina.tech
+bash scripts/hostinger.sh build
+bash scripts/hostinger.sh start
+```
+
+`set-domain` troca somente `DOMAIN` e `APP_URL` e guarda uma cópia privada da
+configuração anterior em `.cache/hostinger/`. Chaves de integrações e senhas
+permanecem iguais. Não chama migrations, seed ou criação de administrador.
+O build atualiza as URLs presentes em páginas estáticas; `start` recria os
+serviços necessários e deixa o Caddy solicitar o certificado para o novo domínio.
 
 ## Configuração e execução por etapas
 
@@ -59,7 +84,7 @@ Com acesso autorizado à VPS, clone a branch principal em `/opt/edson-oficina` e
 execute no diretório do projeto:
 
 ```bash
-bash scripts/hostinger.sh prepare edson-oficina.com.br
+bash scripts/hostinger.sh prepare edson-oficina.tech
 bash scripts/hostinger.sh build
 bash scripts/hostinger.sh init-new
 bash scripts/hostinger.sh admin
@@ -109,7 +134,7 @@ O apontamento planejado para o domínio principal é um registro **A**, nome
 **@**, destino **189.24.33.119**. Confira os registros atuais e possíveis AAAA
 antes da troca. Preserve os registros de e-mail e só altere o tráfego após
 preparar e validar a nova instalação. Na configuração privada, os valores são
-`DOMAIN=edson-oficina.com.br` e `APP_URL=https://edson-oficina.com.br`.
+`DOMAIN=edson-oficina.tech` e `APP_URL=https://edson-oficina.tech`.
 
 ```bash
 bash scripts/hostinger.sh start

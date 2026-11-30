@@ -5,6 +5,16 @@ cd "$(dirname "$0")/.."
 umask 077
 
 die() { printf '%s\n' "$*" >&2; exit 1; }
+validate_domain() {
+  local domain="${1:-}" label
+  local -a labels
+  [[ ${#domain} -le 253 && "$domain" =~ ^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)+$ ]] ||
+    die 'Informe um domínio completo, sem https:// ou caminho; por exemplo edson-oficina.tech.'
+  IFS='.' read -r -a labels <<< "$domain"
+  for label in "${labels[@]}"; do
+    [ "${#label}" -le 63 ] || die 'Um dos rótulos do domínio excede 63 caracteres.'
+  done
+}
 compose() {
   docker compose --env-file .env -f compose.prod.yaml -f compose.hostinger.yaml "$@"
 }
@@ -33,12 +43,7 @@ case "${1:-help}" in
   prepare)
     domain="${2:-}"
     # A domain is public configuration, not a URL, credential or shell fragment.
-    [[ ${#domain} -le 253 && "$domain" =~ ^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)+$ ]] ||
-      die 'Informe um domínio completo, sem https:// ou caminho; por exemplo edson-oficina.com.br.'
-    IFS='.' read -r -a labels <<< "$domain"
-    for label in "${labels[@]}"; do
-      [ "${#label}" -le 63 ] || die 'Um dos rótulos do domínio excede 63 caracteres.'
-    done
+    validate_domain "$domain"
     [ ! -e .env ] && [ ! -L .env ] || die 'O arquivo .env já existe; nenhuma configuração foi substituída.'
     command -v openssl >/dev/null || die 'Instale openssl antes de preparar a configuração.'
     pg_password="$(openssl rand -hex 24)"
@@ -63,6 +68,35 @@ case "${1:-help}" in
     chmod 600 .env
     printf '%s\n' 'Configuração privada criada. Configure em .env as integrações S3, e-mail e buscas que desejar habilitar.'
     printf '%s\n' 'O banco não foi iniciado e o portal ainda não foi publicado.'
+    ;;
+  set-domain)
+    domain="${2:-}"
+    validate_domain "$domain"
+    [ -f .env ] && [ ! -L .env ] || die 'A configuração .env precisa existir como arquivo regular.'
+    for field in DOMAIN APP_URL; do
+      [ "$(awk -F= -v name="$field" '$1 == name { n++ } END { print n+0 }' .env)" = 1 ] || die 'Confira os campos DOMAIN e APP_URL em .env; configuração não alterada.'
+    done
+    if [ "$(sed -n 's/^DOMAIN=//p' .env)" = "$domain" ] && [ "$(sed -n 's/^APP_URL=//p' .env)" = "https://$domain" ]; then
+      printf '%s\n' 'O domínio já está configurado; segredos, contas e banco foram mantidos.'
+      exit 0
+    fi
+    state_dir
+    env_backup=".cache/hostinger/env-before-domain-$(date -u +%Y%m%dT%H%M%SZ)-$$"
+    cp -p .env "$env_backup"
+    chmod 600 "$env_backup"
+    env_temporary="$(mktemp "$PWD/.env.hostinger-XXXXXX")"
+    trap 'rm -f -- "$env_temporary"' EXIT
+    while IFS= read -r line || [ -n "$line" ]; do
+      case "$line" in
+        DOMAIN=*) printf 'DOMAIN=%s\n' "$domain" ;;
+        APP_URL=*) printf 'APP_URL=https://%s\n' "$domain" ;;
+        *) printf '%s\n' "$line" ;;
+      esac
+    done < .env > "$env_temporary"
+    chmod 600 "$env_temporary"
+    mv -f -- "$env_temporary" .env
+    printf '%s\n' "Domínio configurado: https://$domain. Cópia privada da configuração anterior salva."
+    printf '%s\n' 'Execute build e start para aplicar a mudança na aplicação e no certificado.'
     ;;
   build)
     configured
@@ -178,7 +212,7 @@ case "${1:-help}" in
     ;;
   help|--help|-h)
     printf '%s\n' \
-      'Uso: bash scripts/hostinger.sh prepare DOMINIO | build | init-new | admin | restore BACKUP.dump | start | status | backup' \
+      'Uso: bash scripts/hostinger.sh prepare DOMINIO | set-domain DOMINIO | build | init-new | admin | restore BACKUP.dump | start | status | backup' \
       'init-new cria uma instalação independente; restore recupera um backup. Bancos existentes e .env não são substituídos.'
     ;;
   *) die 'Comando desconhecido. Consulte: bash scripts/hostinger.sh help' ;;
