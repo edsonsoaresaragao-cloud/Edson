@@ -7,6 +7,7 @@ import { randomBytes } from "node:crypto";
 test("página inicial acessível, responsiva e com navegação funcional", async ({
   page,
 }, testInfo) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("/");

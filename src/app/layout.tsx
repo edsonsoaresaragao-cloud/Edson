@@ -6,10 +6,10 @@ import {
   ArrowUpRight,
   MessageCircle,
   UserRound,
-  Menu,
   Heart,
 } from "lucide-react";
 import { ThemeToggle } from "@/components/forms";
+import { MobileMenu } from "@/components/mobile-menu";
 import "./globals.css";
 import { JsonLd } from "@/components/jsonld";
 import { PageAccessCounter } from "@/components/page-access-counter";
@@ -108,26 +108,21 @@ export default function RootLayout({
               <Link href="/aluno" className="student-link">
                 <UserRound size={16} /> Área do aluno
               </Link>
-              <details className="mobile-menu">
-                <summary aria-label="Abrir menu">
-                  <Menu />
-                </summary>
-                <nav>
-                  {nav.map(([href, label]) => (
-                    <Link
-                      key={href}
-                      href={href}
-                      className={href === "/apoiar" ? "nav-donate" : undefined}
-                    >
-                      {href === "/apoiar" && (
-                        <Heart size={14} aria-hidden="true" />
-                      )}
-                      {label}
-                    </Link>
-                  ))}
-                  <Link href="/aluno">Área do aluno</Link>
-                </nav>
-              </details>
+              <MobileMenu>
+                {nav.map(([href, label]) => (
+                  <Link
+                    key={href}
+                    href={href}
+                    className={href === "/apoiar" ? "nav-donate" : undefined}
+                  >
+                    {href === "/apoiar" && (
+                      <Heart size={14} aria-hidden="true" />
+                    )}
+                    {label}
+                  </Link>
+                ))}
+                <Link href="/aluno">Área do aluno</Link>
+              </MobileMenu>
             </div>
           </div>
         </header>

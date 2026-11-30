@@ -275,7 +275,10 @@ export default async function Home() {
                   <GraduationCap />
                   <h3>{c.title}</h3>
                   <p>{c.description}</p>
-                  <span>{c.hours}h · Gratuito</span>
+                  <span>
+                    {c.hours > 0 ? `${c.hours}h` : "Carga horária a validar"} ·
+                    Gratuito
+                  </span>
                 </Link>
               ))}
             </div>

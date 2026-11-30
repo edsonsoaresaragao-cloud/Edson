@@ -9,7 +9,13 @@ test.setTimeout(120000);
 const rootFor = (page: Page) =>
   page.locator(".automatic-transmission-explorer");
 async function visibleStage(page: Page) {
-  await rootFor(page).locator(".transmission-stage").scrollIntoViewIfNeeded();
+  const canvas = rootFor(page).locator(".transmission-canvas");
+  // Os controles abaixo do modelo o retiram da tela e pausam a animação.
+  // Termine a rolagem antes de medir os ângulos, inclusive com rolagem suave.
+  await canvas.evaluate((element) =>
+    element.scrollIntoView({ block: "center", behavior: "instant" }),
+  );
+  await expect(canvas).toBeInViewport({ ratio: 0.5 });
 }
 async function ready(page: Page, reduced = false) {
   await page.emulateMedia({
