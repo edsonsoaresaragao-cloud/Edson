@@ -8,6 +8,11 @@ const path =
 test.setTimeout(120000);
 const rootFor = (page: Page) =>
   page.locator(".automatic-transmission-explorer");
+declare global {
+  interface Window {
+    __automaticVisibilityBatch: (states: boolean[]) => void;
+  }
+}
 async function visibleStage(page: Page) {
   const canvas = rootFor(page).locator(".transmission-canvas");
   // Os controles abaixo do modelo o retiram da tela e pausam a animação.
@@ -16,12 +21,42 @@ async function visibleStage(page: Page) {
     element.scrollIntoView({ block: "center", behavior: "instant" }),
   );
   await expect(canvas).toBeInViewport({ ratio: 0.5 });
+  await expect(canvas).toHaveAttribute("data-animation-visible", "true");
 }
 async function ready(page: Page, reduced = false) {
   await page.emulateMedia({
     reducedMotion: reduced ? "reduce" : "no-preference",
   });
   await installSpeech(page, true);
+  await page.addInitScript(() => {
+    const NativeObserver = window.IntersectionObserver;
+    window.IntersectionObserver = class extends NativeObserver {
+      private callback: IntersectionObserverCallback;
+      constructor(
+        callback: IntersectionObserverCallback,
+        options?: IntersectionObserverInit,
+      ) {
+        super(callback, options);
+        this.callback = callback;
+      }
+      observe(target: Element) {
+        super.observe(target);
+        if (target.matches(".transmission-canvas"))
+          window.__automaticVisibilityBatch = (states) =>
+            this.callback(
+              states.map(
+                (isIntersecting, index) =>
+                  ({
+                    target,
+                    isIntersecting,
+                    time: performance.now() + index,
+                  }) as IntersectionObserverEntry,
+              ),
+              this,
+            );
+      }
+    };
+  });
   await page.goto(path);
   // A rolagem suave de foco pode continuar depois do clique no controle e
   // tirar o modelo da tela durante a medição. O movimento 3D segue ativo.
@@ -51,12 +86,23 @@ test("automática: P, N, ré, cinco marchas, lock-up e pausa comandam o moviment
   page,
 }) => {
   await ready(page);
+  const motion = expect.configure({ timeout: 15000 });
   const root = rootFor(page),
     host = root.locator(".transmission-canvas");
+  // Reproduz duas notificações na mesma entrega: sair e voltar à tela.
+  await page.evaluate(() => window.__automaticVisibilityBatch([false, true]));
   const first = await angles(page);
-  await expect
+  await motion
     .poll(async () => (await angles(page)).output)
     .toBeGreaterThan(first.output + 0.015);
+  await page.evaluate(() => window.__automaticVisibilityBatch([true, false]));
+  const outside = await angles(page);
+  await page.waitForTimeout(180);
+  expect(await angles(page)).toEqual(outside);
+  await page.evaluate(() => window.__automaticVisibilityBatch([false, true]));
+  await motion
+    .poll(async () => (await angles(page)).engine)
+    .toBeGreaterThan(outside.engine + 0.025);
   for (const range of ["P", "N"]) {
     await root
       .getByRole("button", { name: new RegExp(`^Selecionar ${range}:`) })
@@ -64,7 +110,7 @@ test("automática: P, N, ré, cinco marchas, lock-up e pausa comandam o moviment
     await visibleStage(page);
     await expect(host).toHaveAttribute("data-gear", range);
     const off = await angles(page);
-    await expect
+    await motion
       .poll(async () => (await angles(page)).engine)
       .toBeGreaterThan(off.engine + 0.025);
     expect((await angles(page)).output).toBeCloseTo(off.output, 7);
@@ -74,7 +120,7 @@ test("automática: P, N, ré, cinco marchas, lock-up e pausa comandam o moviment
     .click();
   await visibleStage(page);
   const reverse = await angles(page);
-  await expect
+  await motion
     .poll(async () => (await angles(page)).output)
     .toBeLessThan(reverse.output - 0.02);
   await expect(root.locator(".transmission-status")).toContainText(
@@ -96,7 +142,7 @@ test("automática: P, N, ré, cinco marchas, lock-up e pausa comandam o moviment
     await visibleStage(page);
     await expect(host).toHaveAttribute("data-gear", `D${gear}`);
     const before = await angles(page);
-    await expect
+    await motion
       .poll(async () => (await angles(page)).input)
       .toBeGreaterThan(before.input + 0.04);
     const after = await angles(page);
@@ -109,7 +155,7 @@ test("automática: P, N, ré, cinco marchas, lock-up e pausa comandam o moviment
     .check();
   await visibleStage(page);
   const lock = await angles(page);
-  await expect
+  await motion
     .poll(async () => (await angles(page)).engine)
     .toBeGreaterThan(lock.engine + 0.04);
   const locked = await angles(page);
@@ -149,11 +195,9 @@ test("automática: explosão, imagens, etiquetas, foco e câmera com voz", async
     root.getByRole("slider", { name: /Separação das peças/ }),
   ).toHaveValue("100");
   await visibleStage(page);
-  await root
-    .locator(".transmission-stage")
-    .screenshot({
-      path: `test-results/automatic-exploded-${info.project.name}.png`,
-    });
+  await root.locator(".transmission-stage").screenshot({
+    path: `test-results/automatic-exploded-${info.project.name}.png`,
+  });
   await root.locator(".suspension-parts>ol>li>button").nth(9).click();
   await expect(detail.locator("h3")).toHaveText(automaticParts[9].name);
   await expect(detail.getByRole("img")).toHaveAccessibleName(
@@ -221,11 +265,9 @@ test("automática: explosão, imagens, etiquetas, foco e câmera com voz", async
   ).toHaveAttribute("aria-pressed", "true");
   await expect(detail.locator("h3")).toHaveText("Conversor de torque");
   await visibleStage(page);
-  await root
-    .locator(".transmission-stage")
-    .screenshot({
-      path: `test-results/automatic-converter-${info.project.name}.png`,
-    });
+  await root.locator(".transmission-stage").screenshot({
+    path: `test-results/automatic-converter-${info.project.name}.png`,
+  });
   await root
     .getByRole("button", {
       name: "Conjunto planetário em detalhe",
@@ -234,11 +276,9 @@ test("automática: explosão, imagens, etiquetas, foco e câmera com voz", async
     .click();
   await expect(detail.locator("h3")).toHaveText("Conjunto planetário (1)");
   await visibleStage(page);
-  await root
-    .locator(".transmission-stage")
-    .screenshot({
-      path: `test-results/automatic-planetary-${info.project.name}.png`,
-    });
+  await root.locator(".transmission-stage").screenshot({
+    path: `test-results/automatic-planetary-${info.project.name}.png`,
+  });
   await root
     .getByRole("button", { name: "Corte em funcionamento", exact: true })
     .click();

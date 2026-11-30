@@ -227,7 +227,12 @@ export function createAutomaticTransmissionRenderer(
   controls.addEventListener("change", change);
   const size = new ResizeObserver(resize);
   const visibility = new IntersectionObserver((entries) => {
-    visible = entries[0].isIntersecting;
+    // Uma saída e uma volta podem chegar juntas após um quadro demorado.
+    // A primeira notificação pode estar desatualizada quando o modelo já voltou.
+    const entry = entries.at(-1);
+    if (!entry) return;
+    visible = entry.isIntersecting;
+    host.dataset.animationVisible = String(visible);
     sync();
   });
   size.observe(host);
