@@ -23,6 +23,11 @@ async function ready(page: Page, reduced = false) {
   });
   await installSpeech(page, true);
   await page.goto(path);
+  // A rolagem suave de foco pode continuar depois do clique no controle e
+  // tirar o modelo da tela durante a medição. O movimento 3D segue ativo.
+  await page.addStyleTag({
+    content: "html { scroll-behavior: auto !important; }",
+  });
   await expect(rootFor(page)).toHaveAttribute("data-renderer", "ready", {
     timeout: 45000,
   });
