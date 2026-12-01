@@ -15,11 +15,25 @@ export async function installIntelligentFixture(page: Page) {
     commercialHasNext: false,
     technicalFailure: false,
     noOffers: false,
+    sparseTechnical: false,
+    emptyTechnical: false,
+    categoryFailure: false,
+    categoryDelay: 0,
+    extraSources: 0,
+    technicalQueries: [] as URLSearchParams[],
     queries: [] as URLSearchParams[],
   };
   const technical = createAutomotiveSearch({
     fetcher: async (input, init) => {
       const url = new URL(String(input));
+      if (
+        state.emptyTechnical &&
+        url.hostname !== "api.openai.com" &&
+        !/manual de reparação|diagrama elétrico|diagnóstico testes|código de falha DTC/.test(
+          url.searchParams.get("q") || "",
+        )
+      )
+        return Response.json({ items: [] });
       if (url.hostname === "api.openai.com") {
         const sent = JSON.parse(String(init?.body));
         const sources = JSON.parse(sent.messages[1].content).sources as {
@@ -102,6 +116,21 @@ export async function installIntelligentFixture(page: Page) {
                 },
               ],
             });
+      if (
+        state.sparseTechnical &&
+        !/manual de reparação|diagrama elétrico|diagnóstico testes|código de falha DTC/.test(
+          url.searchParams.get("q") || "",
+        )
+      )
+        return Response.json({
+          items: [
+            {
+              title: "Funcionamento — material de teste",
+              link: "https://www.bosch.com/teste-funcao",
+              snippet: "O sensor informa a pressão no coletor.",
+            },
+          ],
+        });
       return Response.json({
         items: [
           {
@@ -130,6 +159,11 @@ export async function installIntelligentFixture(page: Page) {
             link: "https://www.bosch.com/teste-manual.pdf",
             snippet: "Documento de teste, aplicação não confirmada.",
           },
+          ...Array.from({ length: state.extraSources }, (_, i) => ({
+            title: `Sensor MAP — referência adicional de teste ${i}`,
+            link: `https://www.bosch.com/teste-adicional-${i}`,
+            snippet: "Conteúdo controlado para testar a paginação local.",
+          })),
         ],
       });
     },
@@ -141,7 +175,8 @@ export async function installIntelligentFixture(page: Page) {
         AUTOMOTIVE_GOOGLE_API_KEY: "PRIVATE_FIXTURE",
         AUTOMOTIVE_GOOGLE_CX: "fixture",
         YOUTUBE_API_KEY: "PRIVATE_YT",
-        OPENAI_API_KEY: "PRIVATE_AI",
+        OPENAI_API_KEY:
+          state.sparseTechnical || state.extraSources > 0 ? "" : "PRIVATE_AI",
       }),
   });
   const commerce = createPartsSearchService({
@@ -214,10 +249,18 @@ export async function installIntelligentFixture(page: Page) {
       }),
   });
   const unified = createUnifiedHandler({
-    technical: async (request) =>
-      state.technicalFailure
+    technical: async (request) => {
+      const params = new URL(request.url).searchParams;
+      state.technicalQueries.push(params);
+      if (params.has("category") && state.categoryDelay)
+        await new Promise((resolve) =>
+          setTimeout(resolve, state.categoryDelay),
+        );
+      return state.technicalFailure ||
+        (params.has("category") && state.categoryFailure)
         ? Response.json({ error: "cota" }, { status: 429 })
-        : technicalHandler(request),
+        : technicalHandler(request);
+    },
     commercial: async (request) => {
       state.queries.push(new URL(request.url).searchParams);
       return purchaseHandler(request);

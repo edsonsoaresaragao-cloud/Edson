@@ -98,10 +98,32 @@ export function groundAnswer(
       f.status = "hypothesis";
     return true;
   });
+  const direct = facts
+    .slice(0, 2)
+    .map(
+      (f) =>
+        (f.status === "hypothesis"
+          ? "Hipótese: "
+          : f.status === "unconfirmed"
+            ? "Não confirmado: "
+            : "") + f.text,
+    )
+    .reduce(
+      (text, fact) =>
+        text.length + fact.length + 1 <= 1600
+          ? [text, fact].filter(Boolean).join(" ")
+          : text,
+      "",
+    );
   return {
     ...parsed,
+    // The free-form model summary has no citation IDs. Build the direct answer
+    // only from facts that passed the same grounding checks as the detail view.
     summary:
-      "Síntese dos trechos encontrados. Consulte as fontes e confirme a aplicação antes de utilizar códigos, valores ou procedimentos.",
+      direct ||
+      (facts.length
+        ? "Consulte abaixo os trechos fundamentados e suas referências."
+        : "Não há evidência suficiente nas fontes para uma resposta direta."),
     facts,
     missing: [
       ...new Set([

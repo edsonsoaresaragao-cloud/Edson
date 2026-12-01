@@ -20,7 +20,7 @@ export function searchCacheKey(
   return createHash("sha256")
     .update(
       JSON.stringify({
-        version: 3,
+        version: 4,
         q,
         providers: jobsFor(q, env).map((j) => j.id),
         googleEngine: env.AUTOMOTIVE_GOOGLE_CX || "",
@@ -168,7 +168,11 @@ export function createAutomotiveSearch(
           result.answer = await synthesize(q, usableSources, env, fetcher);
           result.ai = result.answer.facts.length ? "ready" : "no_evidence";
           if (result.ai === "no_evidence") result.answer = null;
-        } catch {
+        } catch (error) {
+          console.warn("[automotive-search] source_failure", {
+            provider: "ai",
+            reason: error instanceof PartsQuotaError ? "quota" : "unavailable",
+          });
           result.ai = "unavailable";
         }
       }
@@ -181,7 +185,13 @@ export function createAutomotiveSearch(
           : successful
             ? "empty"
             : "unavailable";
-      if (successful) {
+      // A retry must be able to recover a failed integration immediately. Keep
+      // partial results in the response, but do not cache temporary failures.
+      if (
+        successful &&
+        outcomes.every((o) => o.state === "ok") &&
+        result.ai !== "unavailable"
+      ) {
         if (deps.cache) {
           try {
             result.storage = "database";

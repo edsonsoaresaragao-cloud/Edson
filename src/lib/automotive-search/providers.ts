@@ -36,7 +36,25 @@ export function jobsFor(
     q.source === "all"
       ? ""
       : ` (${sourceHosts[q.source].map((h) => "site:" + h).join(" OR ")})`;
-  const text = query + " automotivo" + sites;
+  const category = q.category || "all";
+  const focus = {
+    all: "",
+    images: "",
+    videos: "",
+    diagnosis: " diagnóstico testes causas",
+    diagrams: " diagrama elétrico esquema pinagem",
+    codes: " código de falha DTC causas testes",
+    manuals: " manual de reparação boletim técnico",
+  }[category];
+  const text = query + " automotivo" + focus + sites;
+  const kinds: ("web" | "image")[] =
+    category === "videos"
+      ? []
+      : category === "images"
+        ? ["image"]
+        : category === "all"
+          ? ["web", "image"]
+          : ["web"];
   const jobs: Job[] = [];
   const google = env.AUTOMOTIVE_GOOGLE_API_KEY,
     cx = env.AUTOMOTIVE_GOOGLE_CX,
@@ -45,7 +63,7 @@ export function jobsFor(
       env.BRAVE_SEARCH_API_KEY ||
       env.PARTS_BRAVE_API_KEY;
   if (google && cx)
-    for (const kind of ["web", "image"] as const) {
+    for (const kind of kinds) {
       const url = new URL("https://www.googleapis.com/customsearch/v1");
       Object.entries({
         key: google,
@@ -64,7 +82,7 @@ export function jobsFor(
       });
     }
   if (brave)
-    for (const kind of ["web", "image"] as const) {
+    for (const kind of kinds) {
       const url = new URL(
         "https://api.search.brave.com/res/v1/" +
           (kind === "web" ? "web" : "images") +
@@ -84,7 +102,7 @@ export function jobsFor(
         kind,
       });
     }
-  if (env.YOUTUBE_API_KEY) {
+  if (env.YOUTUBE_API_KEY && ["all", "videos"].includes(category)) {
     const url = new URL("https://www.googleapis.com/youtube/v3/search");
     Object.entries({
       key: env.YOUTUBE_API_KEY,

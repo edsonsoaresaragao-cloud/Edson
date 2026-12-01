@@ -1,4 +1,14 @@
 import { z } from "zod";
+export const searchCategorySchema = z.enum([
+  "all",
+  "images",
+  "videos",
+  "diagnosis",
+  "diagrams",
+  "codes",
+  "manuals",
+]);
+export type SearchCategory = z.infer<typeof searchCategorySchema>;
 export const searchSchema = z
   .object({
     q: z.string().trim().min(2).max(250),
@@ -23,6 +33,7 @@ export const searchSchema = z
         "oficina",
       ])
       .default("all"),
+    category: searchCategorySchema.optional(),
   })
   .strict();
 export type SearchInput = z.infer<typeof searchSchema>;
@@ -47,6 +58,7 @@ export type SearchSource = {
   image: string | null;
   imagePage: string | null;
   published: string | null;
+  queriedAt?: string;
   channel?: string | null;
   embeddable?: boolean;
   score: number;

@@ -11,6 +11,15 @@ import { readUnifiedEvents } from "@/lib/automotive-search/stream";
 import { imageKind } from "@/lib/automotive-search/media";
 import { DiagnosticEvidence } from "./evidence";
 import { LocalReferences } from "./local-references";
+import { useCategorySearch } from "./use-category-search";
+import {
+  searchTabs as tabs,
+  tabCategories,
+  sourceInCategory,
+  categoryEnabled,
+  readSearchTab,
+  updateSearchView,
+} from "@/lib/automotive-search/categories";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import {
   emptyInput,
@@ -20,16 +29,6 @@ import {
   type SearchSource,
   type MediaResult,
 } from "@/lib/automotive-search/contracts";
-const tabs = [
-  "PEÇAS",
-  "TODOS",
-  "IMAGENS",
-  "VÍDEOS",
-  "DIAGNÓSTICO",
-  "ESQUEMAS",
-  "CÓDIGOS",
-  "MANUAIS",
-];
 const categoryLabels: Record<string, string> = {
   identification: "Identificação",
   function: "Funcionamento",
@@ -45,6 +44,8 @@ const categoryLabels: Record<string, string> = {
   decision: "Interpretação e critérios de decisão",
   symptoms: "Sintomas relacionados",
   location: "Localização",
+  confirmation: "Critérios de confirmação",
+  interpretation: "Interpretação dos resultados",
 };
 function Picture({
   image,
@@ -146,7 +147,10 @@ export function AutomotiveSearch({
     [focused, setFocused] = useState(false),
     [keep, setKeep] = useState(false),
     [history, setHistory] = useState<SearchInput[]>([]),
-    [notice, setNotice] = useState("");
+    [notice, setNotice] = useState(""),
+    [epoch, setEpoch] = useState(0),
+    [restoredView, setRestoredView] = useState<Record<string, string>>({}),
+    [visibleCounts, setVisibleCounts] = useState<Record<number, number>>({});
   const activeQuery = useRef<SearchInput | null>(null);
   const tabTouched = useRef(false),
     commercialGeneration = useRef(0),
@@ -164,15 +168,16 @@ export function AutomotiveSearch({
         { signal: abort.signal },
       )
         .then((r) => (r.ok ? r.json() : { suggestions: [] }))
-        .then((body) =>
+        .then((body) => {
+          if (abort.signal.aborted) return;
           setSuggestions(
             Array.isArray(body.suggestions)
               ? body.suggestions
                   .filter((v: unknown) => typeof v === "string")
                   .slice(0, 7)
               : [],
-          ),
-        )
+          );
+        })
         .catch(() => {});
     }, 250);
     return () => {
@@ -236,6 +241,7 @@ export function AutomotiveSearch({
       input: SearchInput,
       offerPage = 1,
       scope: "all" | "technical" = "all",
+      restoreView = false,
     ) => {
       const parsed = searchSchema.safeParse({
         ...input,
@@ -258,8 +264,13 @@ export function AutomotiveSearch({
       setData(null);
       setError("");
       if (scope === "all") {
-        tabTouched.current = false;
-        setTab(1);
+        const params = new URL(window.location.href).searchParams;
+        const requestedTab = restoreView ? readSearchTab(params) : null;
+        tabTouched.current = requestedTab !== null;
+        setTab(requestedTab ?? 1);
+        setEpoch((value) => value + 1);
+        setVisibleCounts({});
+        setRestoredView(restoreView ? Object.fromEntries(params) : {});
         setPlaying(null);
         commercialController.current?.abort();
         ++commercialGeneration.current;
@@ -267,11 +278,35 @@ export function AutomotiveSearch({
         setCommercialQuery(null);
         setCommercialBusy(true);
         setCommercialError("");
-        setImageFilter("all");
+        const requestedImage = restoreView
+          ? params.get("auto_image") || "all"
+          : "all";
+        setImageFilter(
+          [
+            "all",
+            "photo",
+            "diagram",
+            "exploded",
+            "connector",
+            "location",
+            "other",
+          ].includes(requestedImage)
+            ? requestedImage
+            : "all",
+        );
       }
       setFocused(false);
       setNotice("");
       const url = new URL(window.location.href);
+      if (scope === "all" && !restoreView) {
+        for (const key of [...url.searchParams.keys()])
+          if (
+            key === "auto_tab" ||
+            key === "auto_image" ||
+            key.startsWith("offer_")
+          )
+            url.searchParams.delete(key);
+      }
       url.searchParams.set("auto", query.q);
       for (const key of [
         "brand",
@@ -305,8 +340,8 @@ export function AutomotiveSearch({
           { signal: abort.signal, cache: "no-store" },
         );
         function chooseIntent(intent: SearchIntent | undefined) {
-          if (intent && !tabTouched.current && scope === "all")
-            setTab(
+          if (intent && !tabTouched.current && scope === "all") {
+            const next =
               {
                 buy: 0,
                 learn: 1,
@@ -316,8 +351,10 @@ export function AutomotiveSearch({
                 specifications: 1,
                 codes: 6,
                 manuals: 7,
-              }[intent] ?? 1,
-            );
+              }[intent] ?? 1;
+            setTab(next);
+            updateSearchView({ auto_tab: tabs[next] });
+          }
         }
         await readUnifiedEvents(response, (event: UnifiedEvent) => {
           if (current !== generation.current || abort.signal.aborted) return;
@@ -407,6 +444,8 @@ export function AutomotiveSearch({
         run(
           query,
           Math.max(1, Math.min(5, Number(params.get("buyPage")) || 1)),
+          "all",
+          true,
         ),
       );
     }
@@ -444,7 +483,9 @@ export function AutomotiveSearch({
       setNotice(e instanceof Error ? e.message : "Histórico indisponível.");
     }
   }
-  const sources = data?.sources || [],
+  const extra = useCategorySearch(data, tab, busy, epoch);
+  const answer = extra.answer;
+  const sources = extra.sources,
     localReferences = (data?.localReferences || []).filter(
       (reference, index, all) =>
         all.findIndex(
@@ -453,7 +494,7 @@ export function AutomotiveSearch({
         ) === index,
     ),
     images: MediaResult[] = [
-      ...(data?.images || []),
+      ...extra.images,
       ...sources
         .filter((s) => s.image && s.imagePage)
         .map((s) => ({
@@ -471,12 +512,14 @@ export function AutomotiveSearch({
   const shown = sources.filter(
     (s) =>
       tab === 1 ||
-      (tab === 3 && s.kind === "video") ||
-      (tab === 4 && s.kind === "diagnosis") ||
-      (tab === 5 && s.kind === "diagram") ||
-      (tab === 6 && s.kind === "code") ||
-      (tab === 7 && s.kind === "manual"),
+      (!!tabCategories[tab] && sourceInCategory(s, tabCategories[tab]!)),
   );
+  const displayStatus =
+    data &&
+    ["empty", "unavailable"].includes(data.status) &&
+    (sources.length || images.length)
+      ? "partial"
+      : data?.status;
   function sourceCard(source: SearchSource) {
     return (
       <article className="auto-source" key={source.id}>
@@ -540,9 +583,12 @@ export function AutomotiveSearch({
         <p>{source.snippet || "A fonte não forneceu trecho descritivo."}</p>
         <small>
           Consulta:{" "}
-          {new Date(data!.queriedAt).toLocaleString("pt-BR", {
-            timeZone: "America/Fortaleza",
-          })}
+          {new Date(source.queriedAt || data!.queriedAt).toLocaleString(
+            "pt-BR",
+            {
+              timeZone: "America/Fortaleza",
+            },
+          )}
           {source.published
             ? " · Publicação: " +
               new Date(source.published).toLocaleDateString("pt-BR", {
@@ -579,7 +625,10 @@ export function AutomotiveSearch({
                 : undefined
             }
             onFocus={() => setFocused(true)}
-            onChange={(e) => setDraft({ ...draft, q: e.target.value })}
+            onChange={(e) => {
+              setDraft({ ...draft, q: e.target.value });
+              setSuggestions([]);
+            }}
             onKeyDown={(e) => {
               if (e.key === "Escape") setFocused(false);
             }}
@@ -618,6 +667,9 @@ export function AutomotiveSearch({
           ++generation.current;
           ++commercialGeneration.current;
           activeQuery.current = null;
+          setEpoch((value) => value + 1);
+          setRestoredView({});
+          setVisibleCounts({});
           setDraft({ ...emptyInput });
           setData(null);
           setCommercial(null);
@@ -636,6 +688,7 @@ export function AutomotiveSearch({
             if (
               key === "auto" ||
               key.startsWith("auto_") ||
+              key.startsWith("offer_") ||
               [
                 "buy",
                 "carBrand",
@@ -785,7 +838,7 @@ export function AutomotiveSearch({
                   empty: "Nenhum resultado encontrado",
                   not_configured: "Pesquisa externa ainda não configurada",
                   unavailable: "Fontes temporariamente indisponíveis",
-                }[data.status]
+                }[displayStatus!]
               }
             </strong>
             <p>
@@ -891,18 +944,8 @@ export function AutomotiveSearch({
                     ? images.length
                     : undefined
                   : data
-                    ? sources.filter(
-                        (s) =>
-                          s.kind ===
-                          (
-                            {
-                              3: "video",
-                              4: "diagnosis",
-                              5: "diagram",
-                              6: "code",
-                              7: "manual",
-                            } as Record<number, string>
-                          )[i],
+                    ? sources.filter((s) =>
+                        sourceInCategory(s, tabCategories[i]!),
                       ).length
                     : undefined;
           return (
@@ -917,6 +960,7 @@ export function AutomotiveSearch({
               onClick={() => {
                 tabTouched.current = true;
                 setTab(i);
+                updateSearchView({ auto_tab: t });
               }}
               onKeyDown={(e) => {
                 const next =
@@ -933,6 +977,7 @@ export function AutomotiveSearch({
                   e.preventDefault();
                   tabTouched.current = true;
                   setTab(next);
+                  updateSearchView({ auto_tab: tabs[next] });
                   document.getElementById(`${id}-tab-${next}`)?.focus();
                 }
               }}
@@ -970,7 +1015,54 @@ export function AutomotiveSearch({
           !commercialError
         }
         tabIndex={0}
+        aria-busy={tab === 0 ? commercialBusy : busy || !!extra.entry?.busy}
       >
+        {data && extra.category && (
+          <div className="auto-category-status" role="status">
+            {extra.entry?.busy ? (
+              <>
+                <p>
+                  Buscando resultados adicionais em{" "}
+                  {tabs[tab].toLocaleLowerCase("pt-BR")}…
+                </p>
+                <div className="auto-skeleton" aria-hidden="true">
+                  <span />
+                  <span />
+                  <span />
+                </div>
+              </>
+            ) : !categoryEnabled(data, extra.category) ? (
+              <p>
+                A busca de {tabs[tab].toLocaleLowerCase("pt-BR")} ainda não está
+                habilitada no portal. Os resultados já encontrados continuam
+                disponíveis.
+              </p>
+            ) : extra.entry &&
+              (extra.entry.error ||
+                extra.entry.result?.providers.some((p) =>
+                  ["limited", "unavailable"].includes(p.state),
+                )) ? (
+              <>
+                <p>
+                  {extra.entry.error ||
+                    "Uma fonte desta categoria não respondeu ou atingiu seu limite. Os resultados disponíveis foram preservados."}
+                </p>
+                <button type="button" onClick={extra.retry}>
+                  Tentar novamente nesta categoria
+                </button>
+              </>
+            ) : extra.entry?.result ? (
+              <p>
+                Consulta adicional em{" "}
+                {new Date(extra.entry.result.queriedAt).toLocaleString(
+                  "pt-BR",
+                  { timeZone: "America/Fortaleza" },
+                )}
+                {extra.entry.result.cached ? " · resultado em cache" : ""}.
+              </p>
+            ) : null}
+          </div>
+        )}
         {!data && tab > 1 && (
           <p>
             {busy
@@ -982,10 +1074,10 @@ export function AutomotiveSearch({
           <>
             <section className="auto-answer">
               <h3>Resposta direta e informações técnicas</h3>
-              {data.answer ? (
+              {answer ? (
                 <>
-                  <p>{data.answer.summary}</p>
-                  {data.answer.facts.map((fact, i) => (
+                  <p>{answer.summary}</p>
+                  {answer.facts.map((fact, i) => (
                     <article key={i}>
                       <h4>
                         {categoryLabels[fact.category]} ·{" "}
@@ -1014,7 +1106,7 @@ export function AutomotiveSearch({
                     </article>
                   ))}
                   <ul>
-                    {data.answer.missing.map((v) => (
+                    {answer.missing.map((v) => (
                       <li key={v}>{v}</li>
                     ))}
                   </ul>
@@ -1076,7 +1168,7 @@ export function AutomotiveSearch({
             initial={
               commercialQuery
                 ? {
-                    ...purchaseInitial,
+                    ...restoredView,
                     buy: commercialQuery.q,
                     carBrand: commercialQuery.brand,
                     carModel: commercialQuery.model,
@@ -1106,7 +1198,19 @@ export function AutomotiveSearch({
         {data && (
           <div aria-live="polite">
             {(tab === 4 || tab === 6) && (
-              <DiagnosticEvidence data={data} codes={tab === 6} />
+              <DiagnosticEvidence
+                data={{
+                  ...(extra.entry?.result || data),
+                  query: data.query,
+                  sources,
+                  answer: extra.entry?.result?.answer || answer,
+                  ai:
+                    extra.entry?.result?.answer || answer
+                      ? "ready"
+                      : extra.entry?.result?.ai || data.ai,
+                }}
+                codes={tab === 6}
+              />
             )}
             {tab === 2 ? (
               <>
@@ -1114,7 +1218,13 @@ export function AutomotiveSearch({
                   Tipo de imagem
                   <select
                     value={imageFilter}
-                    onChange={(e) => setImageFilter(e.target.value)}
+                    onChange={(e) => {
+                      setImageFilter(e.target.value);
+                      updateSearchView({
+                        auto_image:
+                          e.target.value === "all" ? "" : e.target.value,
+                      });
+                    }}
                   >
                     {Object.entries({
                       all: "Todas",
@@ -1154,7 +1264,9 @@ export function AutomotiveSearch({
                   </div>
                 ) : (
                   <p>
-                    Nenhuma imagem foi fornecida pelas fontes nesta consulta.
+                    {extra.entry?.busy
+                      ? "Consultando imagens para esta categoria…"
+                      : "Nenhuma imagem foi fornecida pelas fontes nesta consulta."}
                   </p>
                 )}
               </>
@@ -1162,12 +1274,30 @@ export function AutomotiveSearch({
               <section className="auto-sources">
                 <h3>{tab === 1 ? "Fontes encontradas" : tabs[tab]}</h3>
                 {shown.length ? (
-                  shown.map(sourceCard)
+                  <>
+                    {shown.slice(0, visibleCounts[tab] || 8).map(sourceCard)}
+                    {shown.length > (visibleCounts[tab] || 8) && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setVisibleCounts((all) => ({
+                            ...all,
+                            [tab]: (all[tab] || 8) + 8,
+                          }))
+                        }
+                      >
+                        Mostrar mais resultados (
+                        {shown.length - (visibleCounts[tab] || 8)})
+                      </button>
+                    )}
+                  </>
                 ) : (
                   <p>
-                    {data.status === "not_configured"
-                      ? "A busca na internet precisa de uma API de pesquisa configurada no servidor."
-                      : "Nenhum resultado desta categoria foi retornado. Refine o termo ou consulte outra fonte."}
+                    {extra.entry?.busy
+                      ? "Consultando fontes para esta categoria…"
+                      : data.status === "not_configured"
+                        ? "A busca na internet precisa de uma API de pesquisa configurada no servidor."
+                        : "Nenhum resultado desta categoria foi retornado. Refine o termo ou consulte outra fonte."}
                   </p>
                 )}
               </section>
@@ -1187,14 +1317,14 @@ export function AutomotiveSearch({
                 </div>
               </>
             )}
-            {(data.answer?.related.length ||
-              data.interpreted.suggestions.length) > 0 && (
+            {(answer?.related.length || data.interpreted.suggestions.length) >
+              0 && (
               <section>
                 <h3>Pesquisas relacionadas</h3>
                 <div className="auto-examples">
                   {[
                     ...new Set([
-                      ...(data.answer?.related || []),
+                      ...(answer?.related || []),
                       ...data.interpreted.suggestions,
                     ]),
                   ]

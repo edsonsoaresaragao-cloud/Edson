@@ -342,3 +342,185 @@ test("sem API, sensor MAP mostra referência do portal e contador de resultados"
     root.getByText("Pesquisa externa ainda não configurada", { exact: true }),
   ).toBeVisible();
 });
+
+test("o link conserva aba, ordenação e filtros de ofertas ao recarregar", async ({
+  page,
+}) => {
+  const state = await installIntelligentFixture(page);
+  await page.goto(path);
+  const root = page.locator(".automotive-search");
+  await root.getByLabel(searchLabel).fill("Comprar alternador");
+  await root.getByRole("button", { name: "Pesquisar", exact: true }).click();
+  const offers = root.locator(".parts-marketplace");
+  await expect(offers.locator(".parts-offer")).toHaveCount(3);
+  await offers.getByLabel("Ordenar").selectOption("low");
+  await offers.getByLabel("Loja nesta página").selectOption("Loja A");
+  await offers
+    .getByRole("combobox", { name: "Marca da peça", exact: true })
+    .selectOption("Bosch");
+  await offers
+    .getByRole("combobox", { name: "Condição", exact: true })
+    .selectOption("new");
+  await offers.getByLabel("Preço mínimo (R$)").fill("90");
+  await offers.getByLabel("Preço máximo (R$)").fill("120");
+  await offers.getByLabel("Com foto na fonte").check();
+  await root.getByRole("tab", { name: /^MANUAIS/ }).click();
+  await expect
+    .poll(() => new URL(page.url()).searchParams.get("offer_max"))
+    .toBe("120");
+  expect(new URL(page.url()).searchParams.get("auto_tab")).toBe("MANUAIS");
+  const calls = state.queries.length;
+  await page.reload();
+  await expect(root.getByRole("tab", { name: /^MANUAIS/ })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(root.locator(".auto-sources .auto-source")).toContainText(
+    "Manual",
+  );
+  await root.getByRole("tab", { name: /^PEÇAS/ }).click();
+  await expect(offers.getByLabel("Ordenar")).toHaveValue("low");
+  await expect(offers.getByLabel("Loja nesta página")).toHaveValue("Loja A");
+  await expect(
+    offers.getByRole("combobox", { name: "Marca da peça", exact: true }),
+  ).toHaveValue("Bosch");
+  await expect(
+    offers.getByRole("combobox", { name: "Condição", exact: true }),
+  ).toHaveValue("new");
+  await expect(offers.getByLabel("Preço máximo (R$)")).toHaveValue("120");
+  await expect(offers.getByLabel("Preço mínimo (R$)")).toHaveValue("90");
+  await expect(offers.getByLabel("Com foto na fonte")).toBeChecked();
+  await expect(offers.locator(".parts-offer")).toHaveCount(1);
+  expect(state.queries.length).toBe(calls + 1);
+  await root.getByRole("tab", { name: /^IMAGENS/ }).click();
+  await root.getByLabel("Tipo de imagem").selectOption("diagram");
+  await page.reload();
+  await expect(root.getByRole("tab", { name: /^IMAGENS/ })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(root.getByLabel("Tipo de imagem")).toHaveValue("diagram");
+  await root
+    .getByRole("button", { name: "Limpar pesquisa", exact: true })
+    .click();
+  expect(
+    [...new URL(page.url()).searchParams.keys()].filter(
+      (k) => k.startsWith("auto") || k.startsWith("offer_"),
+    ),
+  ).toEqual([]);
+});
+
+test("aba vazia busca somente a categoria e permite recuperar uma fonte indisponível", async ({
+  page,
+}) => {
+  const state = await installIntelligentFixture(page);
+  state.sparseTechnical = true;
+  state.categoryFailure = true;
+  await page.goto(path);
+  const root = page.locator(".automotive-search");
+  await root.getByLabel(searchLabel).fill("Sensor MAP HB20");
+  await root.getByRole("button", { name: "Pesquisar", exact: true }).click();
+  await expect(root.locator(".parts-offer")).toHaveCount(3);
+  const commercialCalls = state.queries.length;
+  await root.getByRole("tab", { name: /^MANUAIS/ }).click();
+  await expect(
+    root.getByRole("button", { name: "Tentar novamente nesta categoria" }),
+  ).toBeVisible();
+  expect(state.technicalQueries.at(-1)?.get("category")).toBe("manuals");
+  expect(state.queries.length).toBe(commercialCalls);
+  state.categoryFailure = false;
+  await root
+    .getByRole("button", { name: "Tentar novamente nesta categoria" })
+    .click();
+  await expect(root.locator(".auto-sources .auto-source")).toContainText(
+    "Manual",
+  );
+  const technicalCalls = state.technicalQueries.length;
+  await root.getByRole("tab", { name: /^ESQUEMAS/ }).click();
+  await expect(root.locator(".auto-sources .auto-source")).toContainText(
+    "Esquema",
+  );
+  await root.getByRole("tab", { name: /^TODOS/ }).click();
+  await expect(root.locator(".parts-offer")).toHaveCount(3);
+  expect(state.queries.length).toBe(commercialCalls);
+  expect(state.technicalQueries.length).toBe(technicalCalls);
+});
+
+test("consulta antiga de uma categoria não contamina uma nova pesquisa", async ({
+  page,
+}) => {
+  const state = await installIntelligentFixture(page);
+  state.sparseTechnical = true;
+  state.categoryDelay = 600;
+  await page.goto(path);
+  const root = page.locator(".automotive-search");
+  await root.getByLabel(searchLabel).fill("Alternador");
+  await root.getByRole("button", { name: "Pesquisar", exact: true }).click();
+  await expect(root.locator(".parts-offer")).toHaveCount(3);
+  await root.getByRole("tab", { name: /^MANUAIS/ }).click();
+  await expect
+    .poll(() =>
+      state.technicalQueries.some((q) => q.get("category") === "manuals"),
+    )
+    .toBe(true);
+  await root.getByLabel(searchLabel).fill("Sensor MAP");
+  await root.getByRole("button", { name: "Pesquisar", exact: true }).click();
+  await expect(root.locator(".auto-local")).toContainText("Sensor MAP");
+  await page.waitForTimeout(750);
+  await expect(root.getByRole("tab", { name: /^MANUAIS/ })).toHaveText(
+    "MANUAIS0",
+  );
+  await expect(root.locator(".auto-sources .auto-source")).toHaveCount(2);
+});
+
+test("mais resultados usa a consulta já recebida e não chama novamente os provedores", async ({
+  page,
+}) => {
+  const state = await installIntelligentFixture(page);
+  state.extraSources = 14;
+  await page.goto(path);
+  const root = page.locator(".automotive-search");
+  await root.getByLabel(searchLabel).fill("Sensor MAP");
+  await root.getByRole("button", { name: "Pesquisar", exact: true }).click();
+  await expect(root.locator(".auto-sources .auto-source")).toHaveCount(8);
+  const technicalCalls = state.technicalQueries.length,
+    commercialCalls = state.queries.length;
+  await root.getByRole("button", { name: /Mostrar mais resultados/ }).click();
+  await expect(root.locator(".auto-sources .auto-source")).toHaveCount(16);
+  await root.getByRole("button", { name: /Mostrar mais resultados/ }).click();
+  await expect(root.locator(".auto-sources .auto-source")).toHaveCount(20);
+  await expect(
+    root.getByRole("button", { name: /Mostrar mais resultados/ }),
+  ).toHaveCount(0);
+  expect(state.technicalQueries.length).toBe(technicalCalls);
+  expect(state.queries.length).toBe(commercialCalls);
+});
+
+test("TODOS aproveita a resposta fundamentada de uma categoria após busca inicial vazia", async ({
+  page,
+}) => {
+  const state = await installIntelligentFixture(page);
+  state.emptyTechnical = true;
+  await page.goto(path);
+  const root = page.locator(".automotive-search");
+  await root.getByLabel(searchLabel).fill("Sensor MAP");
+  await root.getByRole("button", { name: "Pesquisar", exact: true }).click();
+  await expect(
+    root.getByText("Nenhum resultado encontrado", { exact: true }),
+  ).toBeVisible();
+  const commercialCalls = state.queries.length;
+  await root.getByRole("tab", { name: /^MANUAIS/ }).click();
+  await expect(root.locator(".auto-sources .auto-source")).toContainText(
+    "Manual",
+  );
+  await root.getByRole("tab", { name: /^TODOS/ }).click();
+  await expect(
+    root.getByText("Pesquisa com informações parciais", { exact: true }),
+  ).toBeVisible();
+  await expect(root.locator(".auto-answer")).toContainText("pressão");
+  await expect(root.locator(".auto-answer a").first()).toHaveAttribute(
+    "href",
+    /^https:\/\/www.bosch.com\//,
+  );
+  expect(state.queries.length).toBe(commercialCalls);
+});

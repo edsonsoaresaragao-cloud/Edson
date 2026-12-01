@@ -4,6 +4,8 @@ import Link from "next/link";
 import { lowestComparable } from "@/lib/parts/details";
 import { ComponentReferenceImage } from "./component-reference-image";
 import { matchingPartReferences } from "@/lib/parts/references";
+import { readOfferFilters } from "@/lib/parts/view-state";
+import { updateSearchView } from "@/lib/automotive-search/categories";
 import {
   Search,
   ArrowUpRight,
@@ -83,6 +85,7 @@ export function PartsMarketplace({
       ...seed,
       page: initial.buyPage || 1,
     });
+  const view = readOfferFilters(initial);
   const [draft, setDraft] = useState<Draft>(() => seed),
     [localActive, setActive] = useState<PartsQuery | null>(() =>
       parsed.success ? parsed.data : null,
@@ -90,20 +93,43 @@ export function PartsMarketplace({
     [localData, setData] = useState<PartsResult | null>(null),
     [localBusy, setBusy] = useState(() => parsed.success),
     [localError, setError] = useState(""),
-    [sort, setSort] = useState("relevance"),
-    [store, setStore] = useState("all"),
-    [onlyPhoto, setOnlyPhoto] = useState(false),
-    [partBrand, setPartBrand] = useState("all"),
-    [condition, setCondition] = useState("all"),
-    [confirmedOnly, setConfirmedOnly] = useState(false),
-    [minPrice, setMinPrice] = useState(""),
-    [maxPrice, setMaxPrice] = useState("");
+    [sort, setSort] = useState(view.sort),
+    [store, setStore] = useState(view.store),
+    [onlyPhoto, setOnlyPhoto] = useState(view.onlyPhoto),
+    [partBrand, setPartBrand] = useState(view.partBrand),
+    [condition, setCondition] = useState(view.condition),
+    [confirmedOnly, setConfirmedOnly] = useState(view.confirmedOnly),
+    [minPrice, setMinPrice] = useState(view.minPrice),
+    [maxPrice, setMaxPrice] = useState(view.maxPrice);
   const active = controlled ? controlled.query : localActive,
     data = controlled ? controlled.result : localData,
     busy = controlled ? controlled.busy : localBusy,
     error = localError || (controlled ? controlled.error : "");
   const results = useRef<HTMLDivElement>(null);
   const generation = useRef(0);
+  useEffect(() => {
+    if (!active) return;
+    updateSearchView({
+      offer_sort: sort === "relevance" ? "" : sort,
+      offer_store: store === "all" ? "" : store,
+      offer_brand: partBrand === "all" ? "" : partBrand,
+      offer_condition: condition === "all" ? "" : condition,
+      offer_min: minPrice,
+      offer_max: maxPrice,
+      offer_photo: onlyPhoto ? "1" : "",
+      offer_confirmed: confirmedOnly ? "1" : "",
+    });
+  }, [
+    active,
+    sort,
+    store,
+    partBrand,
+    condition,
+    minPrice,
+    maxPrice,
+    onlyPhoto,
+    confirmedOnly,
+  ]);
   function run(input: Draft | PartsQuery, page = 1) {
     const next = partsQuerySchema.safeParse({ ...input, page });
     generation.current++;
@@ -159,6 +185,8 @@ export function PartsMarketplace({
     setSort("relevance");
     setOnlyPhoto(false);
     const url = new URL(window.location.href);
+    for (const key of [...url.searchParams.keys()])
+      if (key.startsWith("offer_")) url.searchParams.delete(key);
     for (const key of [
       "buy",
       "carBrand",
@@ -557,6 +585,11 @@ export function PartsMarketplace({
                       onChange={(e) => setStore(e.target.value)}
                     >
                       <option value="all">Todas as lojas</option>
+                      {store !== "all" && !stores.includes(store) && (
+                        <option value={store}>
+                          {store} (sem ofertas nesta página)
+                        </option>
+                      )}
                       {stores.map((s) => (
                         <option key={s}>{s}</option>
                       ))}
@@ -586,6 +619,12 @@ export function PartsMarketplace({
                       onChange={(e) => setPartBrand(e.target.value)}
                     >
                       <option value="all">Todas as marcas</option>
+                      {partBrand !== "all" &&
+                        !partBrands.includes(partBrand) && (
+                          <option value={partBrand}>
+                            {partBrand} (sem ofertas nesta página)
+                          </option>
+                        )}
                       {partBrands.map((v) => (
                         <option key={v}>{v}</option>
                       ))}
