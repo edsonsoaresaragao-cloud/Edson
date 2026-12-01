@@ -2,7 +2,37 @@
 
 O bloco técnico isolado foi substituído por uma busca única na página `/pecas`, com oito abas e resultados técnicos/comerciais progressivos. A biblioteca de cards retirada não voltou. A rota `/pesquisa-automotiva` redireciona para `/pecas`. Consulte a [documentação da nova experiência](./BUSCADOR-PECAS-SOLUCOES.md) para configuração, arquitetura e limitações atuais.
 
-## Ativação no Render
+## Ativação na Hostinger
+
+Na instalação nova, as chaves externas ficam vazias até serem configuradas no
+`.env` da VPS. O aviso de pesquisa não configurada indica ausência dessas fontes,
+não uma falha de DNS ou HTTPS. A busca reconhece peças e mostra as referências do
+próprio acervo na aba TODOS; elas entram no contador de resultados, identificadas
+como conteúdo do portal, e não viram anúncios ou resultados web.
+
+Para habilitar uma chave Brave Search já obtida pelo titular:
+
+```bash
+cd /opt/edson-oficina
+bash scripts/configure-search.sh brave
+```
+
+O terminal pede a chave sem exibi-la, preserva as outras configurações e recria
+web/worker para carregar o novo ambiente. A chave deve permitir busca web e de
+imagens; a consulta de páginas de produtos também pode utilizá-la. Vídeos usam
+`bash scripts/configure-search.sh youtube`; síntese opcional usa `openai` e
+depende de fontes externas encontradas. O uso segue as condições e os créditos
+da conta do provedor, não uma assinatura do ChatGPT. Não há chave incluída no
+código nem contratação de plano pelo instalador.
+
+O Google Custom Search JSON API está fechado para novos clientes e sua
+documentação prevê o encerramento para os existentes em 01/01/2027. O adaptador
+continua compatível com contas legadas; não recomende sua criação para um novo
+usuário. Referência: <https://developers.google.com/custom-search/v1/overview>.
+
+Veja também [a configuração da Hostinger](./HOSTINGER.md#habilitar-a-pesquisa-externa).
+
+## Instalações legadas no Render
 
 1. Configure uma API de busca autorizada no serviço do portal:
    - Google Programmable Search: `AUTOMOTIVE_GOOGLE_API_KEY` e `AUTOMOTIVE_GOOGLE_CX` (ID do mecanismo). O mecanismo precisa pesquisar os sites desejados e permitir imagens.

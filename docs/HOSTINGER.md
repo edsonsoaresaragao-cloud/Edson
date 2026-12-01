@@ -148,6 +148,36 @@ Mantenha uma cópia externa recuperável dos dados da nova instalação. Se houv
 erro, trate o destino sem apagar volumes ou executar rollback de migrations
 automaticamente.
 
+## Habilitar a pesquisa externa
+
+A instalação nova não inclui credenciais de serviços externos. A mensagem
+“Pesquisa externa ainda não configurada” indica que nenhuma fonte técnica está
+habilitada. As referências locais do portal continuam disponíveis nas pesquisas
+reconhecidas, sem serem apresentadas como anúncios ou resultados da internet.
+
+Com uma chave já obtida no provedor, execute no console da VPS:
+
+```bash
+bash scripts/configure-search.sh brave
+```
+
+Cole a chave somente quando o terminal pedir; ela não é exibida. O comando grava
+`AUTOMOTIVE_BRAVE_API_KEY` no `.env` privado, preserva as outras configurações,
+guarda uma cópia privada anterior e recria apenas web e worker para carregar o
+novo ambiente. A mesma chave é usada na busca técnica e de páginas de produtos.
+Seu plano precisa permitir os endpoints web e imagens. O comando não contrata
+planos nem inclui créditos: confirme as condições na sua conta do provedor.
+
+Outras integrações usam o mesmo comando com `serpapi` (ofertas), `youtube`
+(vídeos) ou `openai` (síntese). A chave OpenAI sozinha não habilita busca na web;
+a síntese exige fontes externas retornadas pela pesquisa. Não cole chaves em
+mensagens, capturas de tela ou comandos compartilhados.
+
+Para contas novas, não siga o antigo passo a passo de criar Google Custom Search
+JSON API: o Google encerrou o acesso a novos clientes, e a documentação atual
+prevê a descontinuação para os existentes em 01/01/2027. Referência:
+<https://developers.google.com/custom-search/v1/overview>.
+
 ## Backup da VPS
 
 ```bash

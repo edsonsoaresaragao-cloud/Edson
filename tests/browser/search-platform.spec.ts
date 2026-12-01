@@ -313,3 +313,32 @@ test("histórico é opcional e configuração ausente não vira anúncio", async
     await page.evaluate(() => localStorage.getItem("edson-auto-history")),
   ).toBeNull();
 });
+
+test("sem API, sensor MAP mostra referência do portal e contador de resultados", async ({
+  page,
+}) => {
+  await page.route("**/api/vehicle-catalog**", (route) =>
+    route.fulfill({ json: { options: [] } }),
+  );
+  await page.goto(path);
+  const root = page.locator(".automotive-search");
+  await root.getByLabel(searchLabel).fill("Sensor MAP HB20 2026");
+  await root.getByRole("button", { name: "Pesquisar", exact: true }).click();
+  const references = root.getByRole("region", {
+    name: "Referências do portal",
+  });
+  await expect(references).toBeVisible();
+  await expect(
+    references.getByRole("heading", { name: /Sensor MAP/ }),
+  ).toBeVisible();
+  await expect(
+    references.getByRole("link", { name: /Explorar.*MAP.*no portal/ }).first(),
+  ).toHaveAttribute("href", /^\//);
+  await expect(root.getByRole("tab", { name: /^TODOS/ })).toContainText(
+    /[1-9]/,
+  );
+  await expect(root.locator(".parts-offer")).toHaveCount(0);
+  await expect(
+    root.getByText("Pesquisa externa ainda não configurada", { exact: true }),
+  ).toBeVisible();
+});

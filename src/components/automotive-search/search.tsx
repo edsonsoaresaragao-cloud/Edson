@@ -10,6 +10,7 @@ import type {
 import { readUnifiedEvents } from "@/lib/automotive-search/stream";
 import { imageKind } from "@/lib/automotive-search/media";
 import { DiagnosticEvidence } from "./evidence";
+import { LocalReferences } from "./local-references";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import {
   emptyInput,
@@ -444,6 +445,13 @@ export function AutomotiveSearch({
     }
   }
   const sources = data?.sources || [],
+    localReferences = (data?.localReferences || []).filter(
+      (reference, index, all) =>
+        all.findIndex(
+          (item) =>
+            item.name === reference.name && item.href === reference.href,
+        ) === index,
+    ),
     images: MediaResult[] = [
       ...(data?.images || []),
       ...sources
@@ -822,8 +830,10 @@ export function AutomotiveSearch({
             {data.status === "not_configured" && (
               <p>
                 A consulta em tempo real depende de uma API de pesquisa
-                habilitada no servidor. A biblioteca do portal continua
-                disponível abaixo.
+                habilitada no servidor.{" "}
+                {localReferences.length
+                  ? "Confira abaixo as referências técnicas encontradas no acervo do portal."
+                  : "Os links de pesquisa nas lojas continuam disponíveis abaixo."}
               </p>
             )}
             {["partial", "unavailable"].includes(data.status) && (
@@ -872,7 +882,9 @@ export function AutomotiveSearch({
               ? commercial?.offers.length
               : i === 1
                 ? data
-                  ? sources.length + (commercial?.offers.length || 0)
+                  ? sources.length +
+                    localReferences.length +
+                    (commercial?.offers.length || 0)
                   : undefined
                 : i === 2
                   ? data
@@ -1029,6 +1041,7 @@ export function AutomotiveSearch({
                 compatibilidade.
               </p>
             </section>
+            <LocalReferences references={localReferences} />
           </>
         )}
         <div
@@ -1152,8 +1165,9 @@ export function AutomotiveSearch({
                   shown.map(sourceCard)
                 ) : (
                   <p>
-                    Nenhum resultado desta categoria foi retornado. Refine o
-                    termo ou consulte outra fonte.
+                    {data.status === "not_configured"
+                      ? "A busca na internet precisa de uma API de pesquisa configurada no servidor."
+                      : "Nenhum resultado desta categoria foi retornado. Refine o termo ou consulte outra fonte."}
                   </p>
                 )}
               </section>
