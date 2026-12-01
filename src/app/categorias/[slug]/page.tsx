@@ -14,6 +14,7 @@ import { SuspensionExplorer } from "@/components/suspension-explorer";
 import { SensorActuatorCatalog } from "@/components/sensor-actuator-catalog";
 import { StarterExplorer } from "@/components/starter-explorer";
 import { ManualTransmissionExplorer } from "@/components/manual-transmission-explorer";
+import { EvaluationLanding } from "@/components/vehicle-evaluation/landing";
 import { AutomaticTransmissionExplorer } from "@/components/automatic-transmission-explorer";
 export const dynamic = "force-dynamic";
 export default async function Category({
@@ -43,6 +44,7 @@ export default async function Category({
   return (
     <div className="container page-content">
       <PageHeading title={c.name} description={c.description} />
+      {slug === "avaliacao-de-veiculos" && <EvaluationLanding initial={s} />}
       {slug === "sensores-e-atuadores" && <SensorActuatorCatalog />}
       {slug === "motor-de-partida" && <StarterExplorer />}
       {slug === "transmissao-manual" && <ManualTransmissionExplorer />}
@@ -78,6 +80,9 @@ export default async function Category({
       {slug === "sensores-e-atuadores" && (
         <h2>Conteúdos e vídeos relacionados</h2>
       )}
+      {slug === "avaliacao-de-veiculos" && (
+        <h2>Conteúdos relacionados à avaliação veicular</h2>
+      )}
       <form className="filters">
         <label>
           Pesquisar
@@ -103,6 +108,11 @@ export default async function Category({
             <ContentCard item={i} key={i.id} />
           ))}
         </div>
+      ) : slug === "avaliacao-de-veiculos" ? (
+        <p className="muted">
+          Não há publicações relacionadas a este filtro. O módulo de avaliação e
+          o treinamento estão disponíveis acima.
+        </p>
       ) : (
         <Empty />
       )}

@@ -30,6 +30,7 @@ const nav = [
   ["/diagnostico", "Diagnóstico"],
   ["/artigos", "Conteúdos"],
   ["/academy", "Academy"],
+  ["/avaliacao-veicular", "AVALIAÇÃO VEICULAR"],
   ["/apoiar", "Doar via Pix"],
 ];
 export default function RootLayout({

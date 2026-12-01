@@ -21,6 +21,28 @@ export default function Privacy() {
           tratamento necessário à conta e aos cursos. Registros mínimos de
           segurança apoiam a proteção do portal.
         </p>
+        <h2>Avaliação técnica veicular</h2>
+        <p>
+          Empresas cadastradas mantêm identificação dos veículos, inspeções,
+          fotos, documentos, estimativas, histórico de alterações e relatórios
+          internos. O acesso depende da associação à empresa e do perfil
+          atribuído. Evidências e PDFs deste módulo ficam privados no PostgreSQL
+          e nos backups do servidor. O QR Code exige autenticação e autorização.
+          O responsável pela empresa deve definir o prazo de guarda e atender às
+          solicitações dos titulares.
+        </p>
+        <p>
+          O modo offline é opcional: rascunhos e anexos pendentes são
+          criptografados no navegador, com chave limitada à sessão da aba.
+          Encerrar a sessão remove as chaves e os dados locais; fechar a aba
+          pode impedir a recuperação de alterações ainda não sincronizadas. Em
+          equipamentos compartilhados, encerre a sessão ao terminar. O
+          assistente externo, quando configurado, exige consentimento explícito
+          por solicitação e recebe somente os nomes dos componentes selecionados
+          e instruções do catálogo, sem placa, chassi, pessoas, observações
+          livres, fotos ou documentos. O consentimento fica registrado na
+          auditoria da empresa.
+        </p>
         <h2>Cookies e terceiros</h2>
         <p>
           O cookie de sessão é necessário à autenticação e tem duração de até 12

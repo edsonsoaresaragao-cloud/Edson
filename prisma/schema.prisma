@@ -17,6 +17,16 @@ model User {
  certificates Certificate[]
  resets PasswordReset[]
  automotiveSearchHistory AutomotiveSearchHistory[]
+ inspectionCompanies InspectionCompany[]
+ inspectionMemberships InspectionMember[]
+ createdEvaluations VehicleEvaluation[] @relation("InspectionCreator")
+ assignedEvaluations VehicleEvaluation[] @relation("InspectionAssignee")
+ evaluationEvidence EvaluationEvidence[]
+ evaluationReports EvaluationReport[]
+ evaluationAudits EvaluationAudit[]
+ evaluationTraining EvaluationTrainingProgress[]
+ evaluationTrainingCertificate EvaluationTrainingCertificate?
+
 }
 model PasswordReset {
  id String @id
@@ -255,4 +265,125 @@ model AutomotiveSearchHistory {
  query Json
  createdAt DateTime @default(now())
  @@index([ownerId,createdAt])
+}
+
+model InspectionCompany {
+ id String @id @default(uuid())
+ name String
+ createdBy String
+ creator User @relation(fields:[createdBy],references:[id],onDelete:NoAction,onUpdate:NoAction)
+ settings Json
+ createdAt DateTime @default(now()) @db.Timestamptz(3)
+ members InspectionMember[]
+ vehicles InspectionVehicle[]
+ evaluations VehicleEvaluation[]
+ evidence EvaluationEvidence[]
+ reports EvaluationReport[]
+ audits EvaluationAudit[]
+}
+model InspectionMember {
+ companyId String
+ userId String
+ company InspectionCompany @relation(fields:[companyId],references:[id],onDelete:Cascade,onUpdate:NoAction)
+ user User @relation(fields:[userId],references:[id],onDelete:Cascade,onUpdate:NoAction)
+ role String
+ @@id([companyId,userId])
+}
+model InspectionVehicle {
+ id String @id @default(uuid())
+ companyId String
+ company InspectionCompany @relation(fields:[companyId],references:[id],onDelete:Cascade,onUpdate:NoAction)
+ identification Json
+ createdAt DateTime @default(now()) @db.Timestamptz(3)
+ evaluations VehicleEvaluation[]
+}
+model VehicleEvaluation {
+ id String @id @default(uuid())
+ companyId String
+ company InspectionCompany @relation(fields:[companyId],references:[id],onDelete:Cascade,onUpdate:NoAction)
+ vehicleId String
+ vehicle InspectionVehicle @relation(fields:[vehicleId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+ createdBy String
+ creator User @relation("InspectionCreator",fields:[createdBy],references:[id],onDelete:NoAction,onUpdate:NoAction)
+ assignedTo String?
+ assignee User? @relation("InspectionAssignee",fields:[assignedTo],references:[id],onDelete:NoAction,onUpdate:NoAction)
+ revision Int @default(1)
+ state String @default("DRAFT")
+ data Json
+ summary Json
+ createdAt DateTime @default(now()) @db.Timestamptz(3)
+ updatedAt DateTime @default(now()) @db.Timestamptz(3)
+ evidence EvaluationEvidence[]
+ reports EvaluationReport[]
+ audits EvaluationAudit[]
+ @@index([companyId,updatedAt(sort:Desc)],map:"VehicleEvaluation_company_updated")
+ @@index([companyId,createdBy],map:"VehicleEvaluation_company_creator")
+ @@index([companyId,assignedTo],map:"VehicleEvaluation_company_assignee")
+}
+model EvaluationEvidence {
+ id String @id @default(uuid())
+ evaluationId String
+ evaluation VehicleEvaluation @relation(fields:[evaluationId],references:[id],onDelete:Cascade,onUpdate:NoAction)
+ companyId String
+ company InspectionCompany @relation(fields:[companyId],references:[id],onDelete:Cascade,onUpdate:NoAction)
+ uploadedBy String
+ uploader User @relation(fields:[uploadedBy],references:[id],onDelete:NoAction,onUpdate:NoAction)
+ target String
+ name String
+ mime String
+ size Int
+ hash String
+ caption String @default("")
+ bytes Bytes
+ createdAt DateTime @default(now()) @db.Timestamptz(3)
+ @@index([evaluationId],map:"EvaluationEvidence_evaluation")
+}
+model EvaluationReport {
+ pdfBytes Bytes?
+ pdfHash String?
+ id String @id @default(uuid())
+ evaluationId String
+ evaluation VehicleEvaluation @relation(fields:[evaluationId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+ companyId String
+ company InspectionCompany @relation(fields:[companyId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+ revision Int
+ snapshot Json
+ photos Json
+ hash String
+ issuedBy String
+ issuer User @relation(fields:[issuedBy],references:[id],onDelete:NoAction,onUpdate:NoAction)
+ createdAt DateTime @default(now()) @db.Timestamptz(3)
+ @@unique([evaluationId,revision])
+ @@index([companyId,createdAt(sort:Desc)],map:"EvaluationReport_company_created")
+}
+model EvaluationAudit {
+ id String @id @default(uuid())
+ companyId String
+ company InspectionCompany @relation(fields:[companyId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+ evaluationId String?
+ evaluation VehicleEvaluation? @relation(fields:[evaluationId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+ actorId String
+ actor User @relation(fields:[actorId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+ action String
+ details Json
+ createdAt DateTime @default(now()) @db.Timestamptz(3)
+ @@index([evaluationId,createdAt(sort:Desc)],map:"EvaluationAudit_evaluation_created")
+}
+model EvaluationTrainingProgress {
+ userId String
+ user User @relation(fields:[userId],references:[id],onDelete:Cascade,onUpdate:NoAction)
+ moduleId String
+ score Int
+ passed Boolean
+ attempts Int @default(1)
+ answers Json
+ updatedAt DateTime @default(now()) @db.Timestamptz(3)
+ @@id([userId,moduleId])
+}
+model EvaluationTrainingCertificate {
+ id String @id @default(uuid())
+ userId String @unique
+ user User @relation(fields:[userId],references:[id],onDelete:Cascade,onUpdate:NoAction)
+ studentName String
+ createdAt DateTime @default(now()) @db.Timestamptz(3)
 }

@@ -35,6 +35,11 @@ export function ActionForm({
           });
           const data = await response.json();
           if (!response.ok) throw new Error(data.error || "Falha na operação.");
+          if (action === "logout") {
+            await (
+              await import("./vehicle-evaluation/offline")
+            ).clearLocalEvaluationData();
+          }
           setError(false);
           if (onSuccess) onSuccess(data);
           if (data.redirect) {

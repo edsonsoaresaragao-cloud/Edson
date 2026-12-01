@@ -1,3 +1,4 @@
+import { evaluationReturnPath } from "@/lib/vehicle-evaluation/return-path";
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { z } from "zod";
@@ -78,7 +79,9 @@ export async function POST(
       if (!user || !ok) throw new AppError("E-mail ou senha inválidos.", 401);
       await setSession(user);
       return NextResponse.json({
-        redirect: user.role === "ADMIN" ? "/admin" : "/aluno",
+        redirect:
+          evaluationReturnPath(get("next")) ||
+          (user.role === "ADMIN" ? "/admin" : "/aluno"),
       });
     }
     if (action === "logout") {
