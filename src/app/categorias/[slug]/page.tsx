@@ -10,6 +10,8 @@ import { SteeringExplorer } from "@/components/steering-explorer";
 import { CoolingExplorer } from "@/components/cooling-explorer";
 import { AlternatorExplorer } from "@/components/alternator-explorer";
 import { HvacExplorer } from "@/components/hvac-explorer";
+import "@/components/battery/battery.css";
+import { BatteryExplorer } from "@/components/battery-explorer";
 import { SuspensionExplorer } from "@/components/suspension-explorer";
 import { SensorActuatorCatalog } from "@/components/sensor-actuator-catalog";
 import { StarterExplorer } from "@/components/starter-explorer";
@@ -49,6 +51,7 @@ export default async function Category({
       {slug === "motor-de-partida" && <StarterExplorer />}
       {slug === "transmissao-manual" && <ManualTransmissionExplorer />}
       {slug === "transmissao-automatica" && <AutomaticTransmissionExplorer />}
+      {slug === "bateria" && <BatteryExplorer />}
       {slug === "suspensao" && <SuspensionExplorer />}
       {slug === "ar-condicionado" && <HvacExplorer />}
       {slug === "alternador" && <AlternatorExplorer />}

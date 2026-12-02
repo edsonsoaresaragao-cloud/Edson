@@ -1,0 +1,365 @@
+.battery-explorer {
+  color: #eef4fa;
+}
+.battery-explorer .suspension-heading {
+  background: linear-gradient(120deg, #233c4d, #101e2d);
+}
+.battery-explorer .suspension-layout {
+  grid-template-columns: minmax(0, 1fr) 260px;
+}
+.battery-explorer .suspension-stage {
+  height: 610px;
+}
+.battery-explorer .suspension-parts ol {
+  max-height: none;
+}
+.battery-explorer .suspension-controls {
+  grid-template-columns: 1fr 1fr;
+}
+.battery-explorer .suspension-parts button {
+  min-height: 56px;
+}
+.battery-explorer .suspension-parts img {
+  width: 45px;
+  height: 45px;
+  object-fit: contain;
+  background: #e5ebef;
+  border-radius: 5px;
+}
+.battery-explorer .suspension-number {
+  background: #1b5d85;
+}
+.battery-explorer .suspension-canvas {
+  overflow: hidden;
+}
+.battery-explorer .suspension-canvas canvas {
+  cursor: grab;
+}
+.battery-explorer .suspension-canvas canvas:active {
+  cursor: grabbing;
+}
+.battery-explorer .battery-detail-image {
+  width: 145px;
+  min-width: 110px;
+  aspect-ratio: 1;
+  object-fit: contain;
+  background: #e7edf1;
+  border-radius: 9px;
+}
+.battery-explorer .suspension-detail {
+  align-items: flex-start;
+  min-height: 190px;
+}
+.battery-explorer .suspension-detail small {
+  display: block;
+  color: #b4c5d5;
+  font-size: 11px;
+  line-height: 1.7;
+  margin-top: 8px;
+}
+.battery-flow {
+  padding: 18px;
+  margin: 0 16px 18px;
+  border: 1px solid #44637a;
+  border-radius: 10px;
+  background: #172b3f;
+}
+.battery-flow h3 {
+  margin: 0;
+  color: #f0e2a4;
+  font-size: 17px;
+}
+.battery-flow p {
+  font-size: 13px;
+  color: #c2d3df;
+  line-height: 1.7;
+  margin-bottom: 0;
+}
+.battery-flow svg {
+  display: block;
+  width: 100%;
+  max-height: 155px;
+  margin: 14px 0;
+}
+.battery-flow text {
+  font:
+    13px Arial,
+    sans-serif;
+  fill: #e2eef9;
+}
+.battery-flow path.flow-wire {
+  stroke: #759eb6;
+  stroke-width: 3;
+  fill: none;
+}
+.battery-flow .flow-dot {
+  fill: #ffd36a;
+}
+.battery-flow .flow-dot path {
+  stroke: #ffd36a;
+}
+.battery-flow circle {
+  fill: #ffb648;
+}
+.battery-parts-catalog {
+  margin: 34px 0;
+  color: var(--text);
+}
+.battery-parts-catalog h2 {
+  font-size: clamp(24px, 3vw, 34px);
+}
+.battery-parts-catalog > p {
+  color: var(--muted);
+  max-width: 850px;
+}
+.battery-card-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+}
+.battery-card {
+  padding: 18px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  border-radius: 12px;
+  min-width: 0;
+}
+.battery-card[data-selected="true"] {
+  border-color: #ba5c18;
+  box-shadow: inset 0 0 0 1px #ba5c18;
+}
+.battery-card img {
+  width: 100%;
+  height: 190px;
+  object-fit: contain;
+  background: #e7edf1;
+  border-radius: 8px;
+}
+.battery-card h3 {
+  font-size: 17px;
+  line-height: 1.4;
+  margin: 14px 0 8px;
+}
+.battery-card p {
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.8;
+}
+.battery-card small {
+  display: block;
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 6px;
+}
+.battery-card button,
+.battery-theory button {
+  min-height: 44px;
+  background: var(--soft);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 9px 12px;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.battery-card button:focus-visible,
+.battery-theory button:focus-visible {
+  outline: 3px solid #d16813;
+  outline-offset: 3px;
+}
+.battery-card-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+.battery-card details {
+  margin: 10px 0;
+}
+.battery-card summary {
+  cursor: pointer;
+  font-size: 13px;
+  min-height: 34px;
+  font-weight: 700;
+}
+.battery-theory {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+  margin: 28px 0;
+}
+.battery-theory article {
+  padding: 24px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.battery-theory h3 {
+  font-size: 18px;
+  margin: 0 0 12px;
+}
+.battery-theory p,
+.battery-theory li {
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.8;
+}
+.battery-notice {
+  border-left: 4px solid #e98525;
+  padding: 12px 16px;
+  background: var(--soft);
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.8;
+  margin: 24px 0;
+}
+.battery-card-search {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 20px 0;
+}
+.battery-card-search label {
+  display: grid;
+  gap: 7px;
+  font-size: 13px;
+  flex: 1;
+}
+.battery-card-search input,
+.battery-card-search select {
+  padding: 12px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  min-height: 44px;
+  min-width: 0;
+}
+.battery-card-search button {
+  padding: 10px 14px;
+  min-height: 44px;
+  border: 1px solid var(--border);
+  background: var(--soft);
+  color: var(--text);
+  border-radius: 7px;
+  cursor: pointer;
+}
+.battery-empty {
+  padding: 24px;
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+}
+.battery-explorer .battery-annotations button {
+  border-radius: 50%;
+  text-align: center;
+  width: 32px;
+  height: 32px;
+  min-height: 32px;
+  padding: 4px;
+}
+.battery-annotations button[data-selected="true"] {
+  border-color: #ffc772;
+  background: #7e491d;
+}
+.battery-explorer .suspension-heading .eyebrow {
+  color: #ffb775;
+}
+.battery-explorer .part-narration {
+  color: #c2d3e1;
+}
+.battery-reference-links {
+  font-size: 12px;
+  line-height: 1.9;
+  color: var(--muted);
+}
+.battery-reference-links a {
+  text-decoration: underline;
+}
+@media (max-width: 1000px) {
+  .battery-explorer .suspension-layout {
+    grid-template-columns: 1fr;
+  }
+  .battery-explorer .suspension-parts ol {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    max-height: none;
+  }
+  .battery-explorer .suspension-stage {
+    height: 540px;
+  }
+  .battery-card-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 550px) {
+  .battery-explorer .suspension-stage {
+    height: 430px;
+  }
+  .battery-explorer .suspension-detail {
+    display: block;
+  }
+  .battery-explorer .battery-detail-image {
+    width: 100%;
+    height: 155px;
+    margin-bottom: 12px;
+  }
+  .battery-explorer .suspension-detail > .suspension-number {
+    margin-bottom: 10px;
+  }
+  .battery-explorer .suspension-controls {
+    grid-template-columns: 1fr;
+  }
+  .battery-card-grid,
+  .battery-theory {
+    grid-template-columns: 1fr;
+  }
+  .battery-explorer .suspension-parts ol {
+    grid-template-columns: 1fr;
+  }
+  .battery-explorer .suspension-heading {
+    padding: 18px;
+  }
+  .battery-explorer .suspension-count {
+    display: block;
+  }
+  .battery-flow {
+    margin: 0 12px 16px;
+    padding: 14px;
+  }
+  .battery-card img {
+    height: 215px;
+  }
+}
+
+.battery-explorer .suspension-controls select {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px;
+  border: 1px solid #6d879c;
+  border-radius: 6px;
+  background: #132737;
+  color: #ecf4fc;
+  font: inherit;
+  font-size: 13px;
+}
+
+.battery-card .battery-photo-button {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.battery-card .battery-part-title {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  width: 100%;
+}
+.battery-card .battery-photo-button:hover img {
+  box-shadow: inset 0 0 0 2px #ce781f;
+}
