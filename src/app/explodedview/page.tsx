@@ -15,6 +15,12 @@ export default function ExplodedViewPage() {
         ← Motor e componentes internos
       </Link>
       <EngineCatalog />
+      <section className="card section">
+        <h2>Volkswagen Tera — distribuição e arrefecimento</h2>
+        <Link href="/academy/aulas/volkswagen-tera-correia-dentada" className="text-link">
+          Ver esquema da correia, do tensor e da bomba d’água
+        </Link>
+      </section>
     </div>
   );
 }

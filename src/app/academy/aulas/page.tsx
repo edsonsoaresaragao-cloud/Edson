@@ -25,6 +25,13 @@ export default async function Lessons() {
         ← Voltar à Academy
       </Link>
       <div className="grid two section">
+        <article className="card">
+          <h2>Volkswagen Tera — correia dentada e bomba d’água</h2>
+          <p>Vídeo técnico, vista explodida esquemática e ficha de conferência.</p>
+          <Link href="/academy/aulas/volkswagen-tera-correia-dentada" className="text-link">
+            Abrir aula do Volkswagen Tera
+          </Link>
+        </article>
         <AcademyLessonCard />
         <ChecklistLessonCard />
         <LibraryLessonCards

@@ -1,0 +1,83 @@
+.video {
+  display: block;
+  width: 100%;
+  max-width: 56rem;
+  aspect-ratio: 16 / 9;
+  border: 0;
+  border-radius: 0.75rem;
+  margin-top: 1rem;
+  background: #111827;
+}
+
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+}
+
+.parts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: 1rem;
+  margin: 1rem 0;
+}
+
+.parts > div {
+  padding: 1rem;
+  border: 1px solid #64748b;
+  border-radius: 0.75rem;
+}
+
+.parts span {
+  display: block;
+  height: 3rem;
+  margin-bottom: 1rem;
+  color: inherit;
+}
+
+.belt {
+  width: 5.25rem;
+  border: 0.45rem dashed currentColor;
+  border-radius: 3rem;
+}
+
+.tensioner {
+  width: 3rem;
+  border: 0.55rem double currentColor;
+  border-radius: 50%;
+}
+
+.pump {
+  width: 3rem;
+  border: 0.45rem solid currentColor;
+  border-radius: 50% 50% 40% 50%;
+  position: relative;
+}
+
+.pump::after {
+  content: "";
+  position: absolute;
+  top: 0.76rem;
+  left: 2.1rem;
+  width: 1.2rem;
+  height: 0.62rem;
+  border-block: 0.2rem solid currentColor;
+}
+
+.checks {
+  list-style: none;
+  padding: 0;
+}
+
+.checks label {
+  display: flex;
+  align-items: baseline;
+  gap: 0.65rem;
+  padding-block: 0.4rem;
+}
+
+.checks input {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+}
