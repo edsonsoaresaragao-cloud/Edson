@@ -1,6 +1,6 @@
 # Avaliação Técnica Veicular — EDSON OFICINA
 
-Implementação do módulo solicitado na categoria `/categorias/avaliacao-de-veiculos`, preservando o filtro e os conteúdos publicados existentes. O menu principal inclui **AVALIAÇÃO VEICULAR**. Os critérios são internos, sem certificação legal ou aprovação automática.
+Implementação do módulo solicitado na categoria **Avaliação de veículos** (`/categorias/avaliacao-de-veiculos`), preservando o filtro e os conteúdos publicados existentes. O acesso fica nessa categoria, disponível em **Sistemas**, sem atalho próprio no menu superior ou móvel. Os critérios são internos, sem certificação legal ou aprovação automática.
 
 ## Utilização
 
