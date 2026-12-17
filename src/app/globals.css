@@ -3057,3 +3057,24 @@ html[data-theme="dark"] .visual-reference-catalog { --reference-accent:#ffb175; 
 /* Additional primary destination: keep the header usable on tablets. */
 @media (min-width:1121px) and (max-width:1350px){.desktop-nav{gap:12px}.desktop-nav a{font-size:11px}.header-actions{gap:12px}.header-inner{gap:14px}}
 @media (min-width:761px) and (max-width:1120px){.desktop-nav{display:none}.mobile-menu{display:block}.mobile-menu summary{list-style:none;cursor:pointer}.mobile-menu nav{position:absolute;top:100%;left:0;right:0;background:var(--surface);border-bottom:1px solid var(--border);padding:18px;display:grid;grid-template-columns:1fr 1fr;gap:16px;font-size:14px}}
+
+/* Full-page entry to the independent fleet application. */
+.desktop-nav .nav-operafrota,
+.mobile-menu .nav-operafrota {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid var(--accent);
+  border-radius: 24px;
+  padding: 8px 12px;
+  background: var(--accent);
+  color: #101827;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.desktop-nav .nav-operafrota:hover,
+.mobile-menu .nav-operafrota:hover {
+  background: #fb923c;
+  color: #101827;
+}

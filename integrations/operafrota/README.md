@@ -41,6 +41,30 @@ CNPJ numérico ou formatado mantém zeros iniciais; identificadores com mais de 
 
 As novas senhas usam PBKDF2; os formatos antigos PBKDF2/PBKDF2-SHA1/scrypt continuam verificáveis. Não há seed automático, criação de alunos/usuários fictícios ou redefinição automática de perfis existentes.
 
+## Atualizar o botão e a página do portal
+
+Se o menu ainda não mostra OperaFrota e `/operafrota` retorna “Conteúdo não encontrado”, confira a saída do Console. Um erro de preparação do SQLite antes do build interrompe uma sequência encadeada com `&&` e deixa a imagem anterior do portal em execução.
+
+Atualize primeiro o portal, independentemente da preparação do OperaFrota. No Console web da VPS:
+
+```bash
+cd /opt/edson-oficina &&
+git pull --ff-only origin main &&
+bash scripts/hostinger.sh build &&
+bash scripts/hostinger.sh start
+```
+
+Ao concluir, o botão OperaFrota aparece entre Academy e Doar via Pix. Ele faz navegação de página completa para `/operafrota/`, permitindo que o Caddy entregue o Django quando ativado. Antes da ativação, a página do portal informa “Instalação em preparação”. Essa etapa não depende do arquivo SQLite do OperaFrota nem de SMTP.
+
+Se o Console mostrar `[Errno 2] No such file or directory: '/opt/operafrota-original'`, o banco ainda não está no caminho usado no comando de instalação. No PowerShell do computador, dentro da pasta do banco original, copie uma versão consistente do SQLite para a área privada da VPS:
+
+```powershell
+ssh root@189.24.33.119 "mkdir -p /opt/operafrota-original && chmod 700 /opt/operafrota-original"
+scp .\db.sqlite3 root@189.24.33.119:/opt/operafrota-original/db.sqlite3
+```
+
+Use um snapshot consistente ou feche o sistema local antes de copiar. Não execute `owner` até concluir `prepare` e `start`: ele precisa da configuração privada e do container em execução. A preparação recusa banco ausente e não cria uma base vazia automaticamente.
+
 ## Instalação na Hostinger
 
 Preserve os originais do computador e transfira o SQLite e `media/` para um diretório privado da VPS, por exemplo `/opt/operafrota-original`. Não os coloque em `public/` nem no Git.

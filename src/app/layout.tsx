@@ -7,6 +7,7 @@ import {
   MessageCircle,
   UserRound,
   Heart,
+  Truck,
 } from "lucide-react";
 import { ThemeToggle } from "@/components/forms";
 import { MobileMenu } from "@/components/mobile-menu";
@@ -33,6 +34,32 @@ const nav = [
   ["/operafrota/", "OperaFrota"],
   ["/apoiar", "Doar via Pix"],
 ];
+function NavigationItem({
+  href,
+  label,
+  badge = false,
+}: {
+  href: string;
+  label: string;
+  badge?: boolean;
+}) {
+  if (href === "/operafrota/") {
+    // Django owns this path after activation, so use a full document navigation.
+    return (
+      <a href={href} className="nav-operafrota">
+        <Truck size={16} aria-hidden="true" />
+        {label}
+      </a>
+    );
+  }
+  return (
+    <Link href={href} className={href === "/apoiar" ? "nav-donate" : undefined}>
+      {href === "/apoiar" && <Heart size={14} aria-hidden="true" />}
+      {label}
+      {badge && label === "Academy" && <span className="new-dot" />}
+    </Link>
+  );
+}
 export default function RootLayout({
   children,
 }: {
@@ -93,15 +120,7 @@ export default function RootLayout({
             </Link>
             <nav className="desktop-nav" aria-label="Principal">
               {nav.map(([href, label]) => (
-                <Link
-                  key={href}
-                  href={href}
-                  className={href === "/apoiar" ? "nav-donate" : undefined}
-                >
-                  {href === "/apoiar" && <Heart size={14} aria-hidden="true" />}
-                  {label}
-                  {label === "Academy" && <span className="new-dot" />}
-                </Link>
+                <NavigationItem key={href} href={href} label={label} badge />
               ))}
             </nav>
             <div className="header-actions">
@@ -111,16 +130,7 @@ export default function RootLayout({
               </Link>
               <MobileMenu>
                 {nav.map(([href, label]) => (
-                  <Link
-                    key={href}
-                    href={href}
-                    className={href === "/apoiar" ? "nav-donate" : undefined}
-                  >
-                    {href === "/apoiar" && (
-                      <Heart size={14} aria-hidden="true" />
-                    )}
-                    {label}
-                  </Link>
+                  <NavigationItem key={href} href={href} label={label} />
                 ))}
                 <Link href="/aluno">Área do aluno</Link>
               </MobileMenu>
