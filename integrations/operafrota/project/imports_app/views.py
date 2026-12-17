@@ -20,8 +20,8 @@ def upload(request):
             stored_file=form.cleaned_data["file"],
             segment=form.cleaned_data["segment"],
         )
-        data = preview(job, form.cleaned_data["sheet"])
-        request.session[f"import_sheet_{job.pk}"] = form.cleaned_data["sheet"]
+        data = preview(job)
+        request.session[f"import_sheet_{job.pk}"] = data["sheet"]
         return render(request, "imports_app/preview.html", {"job": job, "data": data})
     return render(request, "imports_app/upload.html", {"form": form})
 

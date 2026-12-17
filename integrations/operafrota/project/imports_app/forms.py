@@ -7,7 +7,6 @@ class UploadForm(forms.Form):
         label="Segmento da importação",
         choices=[("GF", "GF / Gestão de Frotas"), ("RAC", "RAC / Locação diária")],
     )
-    sheet = forms.CharField(label="Aba (opcional)", required=False, initial="")
 
     def clean_file(self):
         f = self.cleaned_data["file"]
