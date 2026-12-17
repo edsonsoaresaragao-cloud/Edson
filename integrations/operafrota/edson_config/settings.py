@@ -1,4 +1,5 @@
 """Production overlay: the original Django project remains an independent app."""
+
 import os
 from copy import deepcopy
 from pathlib import Path
@@ -17,13 +18,24 @@ OPERAFROTA_HOME = "/operafrota/"
 ROOT_URLCONF = "edson_config.urls"
 WSGI_APPLICATION = "edson_config.wsgi.application"
 INSTALLED_APPS = [*INSTALLED_APPS, "corporate_access"]  # noqa: F405
+INSTALLED_APPS = [
+    (
+        "corporate_access.admin_site.CorporateAdminConfig"
+        if app == "django.contrib.admin"
+        else app
+    )
+    for app in INSTALLED_APPS
+]
 MIDDLEWARE = list(MIDDLEWARE)  # noqa: F405
 if "django.middleware.security.SecurityMiddleware" not in MIDDLEWARE:
     MIDDLEWARE.insert(0, "django.middleware.security.SecurityMiddleware")
 if "whitenoise.middleware.WhiteNoiseMiddleware" not in MIDDLEWARE:
     MIDDLEWARE.insert(1, "whitenoise.middleware.WhiteNoiseMiddleware")
 if "django.middleware.csrf.CsrfViewMiddleware" not in MIDDLEWARE:
-    MIDDLEWARE.insert(MIDDLEWARE.index("django.contrib.auth.middleware.AuthenticationMiddleware"), "django.middleware.csrf.CsrfViewMiddleware")
+    MIDDLEWARE.insert(
+        MIDDLEWARE.index("django.contrib.auth.middleware.AuthenticationMiddleware"),
+        "django.middleware.csrf.CsrfViewMiddleware",
+    )
 if "django.middleware.clickjacking.XFrameOptionsMiddleware" not in MIDDLEWARE:
     MIDDLEWARE.append("django.middleware.clickjacking.XFrameOptionsMiddleware")
 auth_index = MIDDLEWARE.index("django.contrib.auth.middleware.AuthenticationMiddleware")
@@ -37,7 +49,13 @@ PASSWORD_HASHERS = [
 LOGIN_URL = "/operafrota/acesso/entrar/"
 LOGIN_REDIRECT_URL = OPERAFROTA_HOME
 LOGOUT_REDIRECT_URL = LOGIN_URL
-DATABASES = {"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": "/data/db.sqlite3", "OPTIONS": {"timeout": 30}}}
+DATABASES = {
+    "default": {
+        "ENGINE": "django.db.backends.sqlite3",
+        "NAME": "/data/db.sqlite3",
+        "OPTIONS": {"timeout": 30},
+    }
+}
 SESSION_COOKIE_NAME = "operafrota_session"
 CSRF_COOKIE_NAME = "operafrota_csrf"
 SESSION_COOKIE_PATH = CSRF_COOKIE_PATH = "/operafrota/"
@@ -62,8 +80,13 @@ EMAIL_USE_TLS = not EMAIL_USE_SSL
 EMAIL_TIMEOUT = 15
 DEFAULT_FROM_EMAIL = os.getenv("SMTP_FROM", "")
 AUTH_PASSWORD_VALIDATORS = [
-    {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator", "OPTIONS": {"min_length": 12}},
-    {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
+    {
+        "NAME": "django.contrib.auth.password_validation.MinimumLengthValidator",
+        "OPTIONS": {"min_length": 12},
+    },
+    {
+        "NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"
+    },
     {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
 ]
@@ -72,7 +95,10 @@ STATIC_ROOT = "/tmp/operafrota-static"
 TEMPLATES = deepcopy(TEMPLATES)  # noqa: F405
 for template in TEMPLATES:
     if template["BACKEND"] == "django.template.backends.django.DjangoTemplates":
-        template["DIRS"] = [GATEWAY_ROOT / "corporate_access" / "templates", *template.get("DIRS", [])]
+        template["DIRS"] = [
+            GATEWAY_ROOT / "corporate_access" / "templates",
+            *template.get("DIRS", []),
+        ]
 MEDIA_URL = "/operafrota/media/"
 MEDIA_ROOT = "/data/media"
 FILE_UPLOAD_PERMISSIONS = 0o600
@@ -82,10 +108,16 @@ LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
     "filters": {"private_links": {"()": "corporate_access.logging.RedactAccessLinks"}},
-    "handlers": {"console": {"class": "logging.StreamHandler", "filters": ["private_links"]}},
+    "handlers": {
+        "console": {"class": "logging.StreamHandler", "filters": ["private_links"]}
+    },
     "root": {"handlers": ["console"], "level": "WARNING"},
     "loggers": {
         "django": {"handlers": ["console"], "level": "WARNING", "propagate": False},
-        "django.server": {"handlers": ["console"], "level": "WARNING", "propagate": False},
+        "django.server": {
+            "handlers": ["console"],
+            "level": "WARNING",
+            "propagate": False,
+        },
     },
 }

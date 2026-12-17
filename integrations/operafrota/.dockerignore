@@ -1,4 +1,6 @@
 integration_tests
+functional_tests
+project
 README.md
 **/__pycache__
 **/*.pyc

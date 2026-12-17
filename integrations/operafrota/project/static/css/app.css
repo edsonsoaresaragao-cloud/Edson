@@ -1,0 +1,17 @@
+ :root{--brand:#007e40;--brand-dark:#005c2f;--brand-soft:#e9f6ef;--ink:#17231c}body{background:#f5f8f6;color:var(--ink)}.bg-primary{background:linear-gradient(90deg,var(--brand-dark),var(--brand))!important}.btn-primary,.btn-brand{background:var(--brand);border-color:var(--brand);color:#fff}.btn-primary:hover,.btn-brand:hover{background:var(--brand-dark);border-color:var(--brand-dark);color:#fff}a{color:var(--brand-dark)}.card{border:0;border-radius:14px;box-shadow:0 .2rem .8rem #123b2614}.kpi{border-left:5px solid var(--brand)}.page-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem}.mobile-form{max-width:620px}.severity-green{background:#16834d}.severity-yellow{background:#f0b429;color:#111}.severity-red{background:#c62828}.timeline{border-left:4px solid var(--brand)}.table thead{background:var(--brand-soft)}@media(max-width:768px){.table{font-size:.875rem}.btn{min-height:44px}.navbar-brand{font-size:1rem}.page-head{align-items:flex-start;gap:.5rem;flex-direction:column}}
+.text-orange{color:#e87500!important}.severity-low{background:#198754}.severity-medium{background:#ffc107;color:#111}.severity-high{background:#e87500}.severity-severe{background:#b71c1c}
+
+/* V6: indicador de monitoramento, independente da criticidade BI */
+.monitor-stack{display:flex;flex-direction:column;align-items:center;gap:.35rem}
+.monitor-icon{width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center;font-weight:900;font-size:20px;line-height:1}
+.monitor-icon-green{background:#32a538;color:white;border-radius:50%;border:2px solid #16872b}
+.monitor-icon-red{background:linear-gradient(#f77,#c91616);color:white;border-radius:7px;border:2px solid #a20e0e}
+.monitor-icon-yellow{background:#ffeb3b;color:#151515;clip-path:polygon(50% 0,100% 95%,0 95%);padding-top:8px;font-size:18px}
+.plate-link{color:#006b3c;text-decoration:underline}
+@media(max-width:768px){.monitor-icon{width:30px;height:30px}}
+
+/* Keep navigation readable and wide tables inside their mobile cards. */
+.nav-pills{--bs-nav-link-color:#005c2f;--bs-nav-link-hover-color:#004221;--bs-nav-pills-link-active-bg:#005c2f;--bs-nav-pills-link-active-color:#fff}
+.table-responsive:focus-visible{outline:3px solid var(--brand);outline-offset:2px}
+.card,.row>[class*="col-"],.page-head>div{min-width:0}
+.page-head h1,.card p,.card small{overflow-wrap:anywhere}

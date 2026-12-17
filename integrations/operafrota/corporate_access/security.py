@@ -2,18 +2,10 @@ import hashlib
 from datetime import timedelta
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.core.validators import validate_email
 from django.db import transaction
 from django.utils import timezone
 from .models import AccessThrottle, CorporateIdentity
-
-
-def corporate_email(value):
-    value = str(value).strip().lower()
-    validate_email(value)
-    if not value.isascii() or value.count("@") != 1 or value.rsplit("@", 1)[1] != "localiza.com":
-        raise ValidationError("Use seu endereço de e-mail @localiza.com.")
-    return value
+from .identity import corporate_email
 
 
 def is_verified(user):
@@ -23,7 +15,9 @@ def is_verified(user):
         email = corporate_email(user.email)
     except ValidationError:
         return False
-    return CorporateIdentity.objects.filter(user=user, email=email, verified_at__isnull=False).exists()
+    return CorporateIdentity.objects.filter(
+        user=user, email=email, verified_at__isnull=False
+    ).exists()
 
 
 class Throttled(Exception):
@@ -34,7 +28,9 @@ def throttle(action, email, limit, seconds):
     key = action + ":" + hashlib.sha256(email.encode()).hexdigest()
     now = timezone.now()
     with transaction.atomic():
-        row, _ = AccessThrottle.objects.get_or_create(key=key, defaults={"expires_at": now + timedelta(seconds=seconds)})
+        row, _ = AccessThrottle.objects.get_or_create(
+            key=key, defaults={"expires_at": now + timedelta(seconds=seconds)}
+        )
         row = AccessThrottle.objects.select_for_update().get(pk=row.pk)
         if row.expires_at <= now:
             row.attempts = 0

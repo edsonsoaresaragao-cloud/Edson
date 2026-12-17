@@ -1,74 +1,97 @@
 # OperaFrota na mesma VPS do portal
 
-O botão **OperaFrota** fica entre **Academy** e **Doar via Pix**, no computador e no celular. O endereço é `/operafrota/`. Quando o serviço Django está instalado, o Caddy encaminha esse caminho para ele; o portal Next.js continua atendendo os demais caminhos.
+O botão **OperaFrota** fica entre **Academy** e **Doar via Pix**, no computador e no celular. O endereço é `/operafrota/`. O Caddy encaminha esse caminho para o Django somente depois de a instalação passar nas verificações; o portal Next.js continua atendendo os demais caminhos.
 
-## Situação dos anexos recebidos
+## Situação dos arquivos
 
-Foram fornecidos guias, requisitos, `manage.py`, dois scripts de reparo, testes, `.env`, `docker-compose.yml` e um banco SQLite. **Não foram fornecidas as pastas do aplicativo**: `config`, `accounts`, `vehicles`, `tracking`, `dashboards`, `imports_app`, `audits`, `suppliers`, `templates` e `static`. Elas são necessárias para executar as telas, preservar as regras e conferir os links do sistema original.
+O código recebido de `config`, `accounts`, `vehicles`, `tracking`, `dashboards`, `imports_app`, `audits`, `suppliers`, `templates` e `static`, mais os arquivos Python da raiz, está integrado em `project/`.
 
-A integração e os fluxos de autenticação podem ser testados isoladamente, com dados fictícios. O OperaFrota completo **ainda não está instalado na VPS**. Enquanto isso, o novo endereço no Next.js informa que a instalação está em preparação. O preparador recusa uma pasta incompleta, antes de copiar dados ou habilitar o serviço.
+**Ainda falta a pasta original `operations/`.** Ela é importada pela configuração e pelas URLs e implementa a Administração e as importações de rede/NPS. O usuário confirmou que essa pasta existe no computador; o ZIP ainda não foi recebido. O preparador recusa essa fonte incompleta, antes de copiar dados ou habilitar o serviço. O sistema completo ainda não foi implantado na Hostinger. Até lá, a rota do Next.js informa que a instalação está em preparação.
 
-O `.env` e o banco recebidos permanecem fora dos arquivos versionados. Os scripts de correção recebidos não são executados. A configuração de produção gera outra chave, desativa DEBUG e mantém o banco do OperaFrota separado do PostgreSQL do portal.
+O banco recebido referencia quatro arquivos de importação, mas nenhum arquivo de foto. A pasta `media/` não foi fornecida: para preservar também as planilhas originais, é necessário transferi-la para a área privada da VPS. As linhas e os resultados já gravados no SQLite são independentes desses arquivos.
+
+O `.env`, o SQLite, as planilhas e os arquivos privados não são versionados. Os scripts de reparo enviados não são executados. A produção gera outra chave, desativa DEBUG e mantém o banco do OperaFrota separado do PostgreSQL do portal.
 
 ## Login e validação
 
 - Cadastro e login aceitam somente o domínio exato `localiza.com`, sem subdomínios ou domínios parecidos. O endereço é normalizado para minúsculas.
-- A senha é **própria do OperaFrota**, com pelo menos 12 caracteres. O sistema não usa, verifica ou solicita a senha do Microsoft/Localiza e não apresenta uma tela de SSO corporativo.
-- Um link enviado à caixa `@localiza.com` confirma a posse do endereço. Digitar o domínio correto não libera o acesso.
-- Os links têm 30 minutos de validade, são de uso único e são armazenados somente como hash. Abrir o link por GET não o consome: a confirmação exige um POST com proteção CSRF, evitando confirmações feitas por scanners de e-mail.
-- Se SMTP não estiver configurado ou o envio falhar, o acesso não é liberado. Não existe fallback que aprova e-mail, imprime token no console ou usa credencial padrão.
-- Usuários existentes mantêm suas senhas e permissões. Antes do primeiro acesso, também precisam confirmar um e-mail Localiza cadastrado na conta. Contas com outro domínio não entram nessa área. Não altere automaticamente o e-mail de um administrador para o endereço de exemplo.
-- Novas contas não recebem privilégios administrativos nem permissões para consultar carteiras. A atribuição continua no sistema original.
-- O middleware protege as telas e os endpoints Django, inclusive admin, APIs e caminhos de anexos, antes de executar as views originais. O login do portal/Academy não concede acesso ao OperaFrota.
-- Sessão e CSRF têm nomes próprios, cookies seguros com escopo `/operafrota/`, sem compartilhamento de senha ou cookie com a Academy. Desativar uma conta ou alterar seu e-mail invalida o acesso confirmado.
-- Login, cadastro, envio de links e recuperação têm limites persistentes no SQLite, compartilhados pelos processos. Recuperação redefine a senha com outro link de uso único e invalida sessões anteriores.
-- Respostas privadas não podem ser armazenadas em cache nem indexadas. Os logs do Caddy omitem a URI; os logs Django filtram links de confirmação/recuperação. Gunicorn não habilita access log com tokens na URL.
+- A senha é **exclusiva do OperaFrota**, com pelo menos 12 caracteres. O sistema não usa nem solicita a senha corporativa Microsoft/Localiza; não é SSO.
+- Um link enviado à caixa `@localiza.com` confirma a posse do endereço. Informar o domínio correto não libera o acesso.
+- Links duram 30 minutos, são de uso único e ficam armazenados como hash. Abrir por GET não consome o link: a confirmação exige POST com proteção CSRF para evitar ativações por scanners de e-mail.
+- SMTP ausente ou indisponível não libera acesso. Não há aprovação automática, token impresso no console ou credencial padrão.
+- Usuários existentes mantêm IDs, senhas e permissões; também precisam confirmar o endereço Localiza da conta. Contas com outro domínio não entram nessa área.
+- Novas contas não recebem permissões para consultar carteiras nem privilégios administrativos. Um administrador existente deve atribuir o perfil apropriado.
+- Sessão e CSRF têm nomes próprios, cookies seguros com escopo `/operafrota/`, sem compartilhar a sessão da Academy. Desativar a conta ou alterar seu e-mail invalida o acesso confirmado.
+- Login, cadastro, links e recuperação têm limites persistentes compartilhados pelos processos. A recuperação de uma conta confirmada redefine a senha por link de uso único e invalida sessões anteriores.
+- Respostas privadas não podem ser armazenadas em cache ou indexadas. Logs filtram links privados; Gunicorn não habilita access log com tokens na URL.
 
-## Arquitetura
+O middleware exige login e e-mail confirmado antes de executar as views originais. As listagens, exportações, URLs diretas, alterações, visitas e fotos respeitam a carteira do usuário; `view_all_episodes` mantém o acesso global dos gestores. O admin nativo Django exige superusuário confirmado: somente `is_staff` não dá acesso global. Fotos são servidas por uma view autenticada, nunca por uma pasta pública de mídia.
 
-`corporate_access/` é o app Django adicional com as identidades verificadas, desafios por e-mail e limites de tentativas. `edson_config/` importa a configuração e as URLs do projeto original e aplica a configuração de produção. As migrations são aditivas; não substituem tabelas de veículos, episódios, fornecedores, NPS ou permissões.
+## Código e dados
 
-A integração usa Django 5.2 LTS, em vez da linha antiga indicada nos anexos. A compatibilidade das telas originais deve ser conferida com o projeto completo antes da implantação.
+`corporate_access/` acrescenta identidades verificadas, desafios por e-mail e limites de tentativas. `edson_config/` aplica a configuração de produção sobre `project/config`. A integração usa Django 5.2 LTS. As migrations do acesso são aditivas e não substituem tabelas do sistema original.
 
-O Docker usa uma cópia privada e somente para leitura do código original. Banco e anexos ficam em `.cache/hostinger/operafrota-data`, fora do Git e do contexto de build do portal. A porta 8000 do serviço fica somente na rede interna do Compose, sem publicação no host. O Caddy encaminha `/operafrota/`, remove o prefixo e o Django usa `FORCE_SCRIPT_NAME` para gerar os links com esse prefixo.
+Os links recebidos foram adaptados para o prefixo `/operafrota/`, inclusive login e logout antigos. Bootstrap 5.3.3 e Chart.js 4.4.7 são servidos localmente, com suas licenças em `project/static/vendor/`. As telas não dependem de CDNs. As tabelas do painel e do fornecedor permitem rolagem no celular e acesso pelo teclado.
 
-**Depois de receber o projeto completo**, confira links absolutos escritos manualmente nos templates/views originais, os fluxos de importação e as permissões/anexos. A configuração cobre links feitos por `reverse` e `{% url %}`; links fixos como `/veiculos/` precisam ser adaptados no código original. O SQLite enviado deve ser usado por cópia consistente, nunca movido ou publicado.
+O container roda sem root com uma cópia privada somente para leitura da fonte. Banco e anexos ficam em `.cache/hostinger/operafrota-data`, fora do Git e do contexto de build do portal. A porta 8000 fica somente na rede interna do Compose, sem publicação no host. O Caddy remove o prefixo e `FORCE_SCRIPT_NAME` mantém os links corretos.
 
-Confira também JavaScript que lê o cookie CSRF por um nome fixo: a integração usa `operafrota_csrf`. As novas senhas usam PBKDF2; senhas antigas em PBKDF2/PBKDF2-SHA1/scrypt continuam verificáveis. Algoritmos diferentes exigem revisar a migração da aplicação original.
+As novas senhas usam PBKDF2; os formatos antigos PBKDF2/PBKDF2-SHA1/scrypt continuam verificáveis. Não há seed automático, criação de alunos/usuários fictícios ou redefinição automática de perfis existentes.
 
-## Preparação e execução na Hostinger
+## Instalação após receber `operations/`
 
-Estes passos só podem ser concluídos com a pasta completa extraída na VPS, por exemplo `/opt/operafrota-original`. Preserve o original e uma cópia separada do banco. Não coloque `.env` ou SQLite em `public/` nem no Git.
+Preserve os originais do computador e transfira o SQLite e `media/` para um diretório privado da VPS, por exemplo `/opt/operafrota-original`. Não os coloque em `public/` nem no Git.
 
-No `.env` privado do **portal**, configure `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` e `SMTP_FROM`. O remetente deve estar autorizado a enviar e-mails. A caixa Localiza pode aplicar filtros: confirme o recebimento de um teste antes de liberar o acesso. Não envie senhas ou chaves na conversa.
+No `.env` privado do **portal**, configure `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` e `SMTP_FROM`. O remetente precisa estar autorizado. Confirme a entrega de um teste na caixa Localiza antes de liberar o acesso. Não envie senhas ou chaves pela conversa.
 
 ```bash
 cd /opt/edson-oficina
 git pull --ff-only origin main
 bash scripts/hostinger.sh build
 bash scripts/hostinger.sh start
-python3 scripts/prepare-operafrota.py /opt/operafrota-original /opt/operafrota-original/db.sqlite3
+bash scripts/operafrota.sh prepare --database /opt/operafrota-original/db.sqlite3 --media /opt/operafrota-original/media
+bash scripts/operafrota.sh start
+bash scripts/operafrota.sh status
+```
+
+Se não houver pasta de anexos, omita `--media` sabendo que arquivos históricos não terão sido transferidos. O preparador usa a fonte integrada por padrão; também aceita uma fonte completa externa como argumento posicional. Copia o SQLite com a API de backup, preserva o original e não substitui uma preparação existente. Uma base vazia exige `prepare --new-database` explicitamente; **não use essa opção para migrar os dados recebidos**.
+
+O início faz backup privado antes das migrations, aguarda a saúde do Django e valida o Caddy antes de habilitar o encaminhamento. O marcador privado faz `scripts/hostinger.sh` incluir o OperaFrota nas próximas atualizações do portal.
+
+Para ajustar o acesso de um **superusuário ativo já existente**, sem criar/promover contas nem trocar seus IDs:
+
+```bash
+bash scripts/operafrota.sh owner
+```
+
+O comando pede interativamente o usuário existente, seu endereço Localiza e uma nova senha exclusiva do OperaFrota. Não exibe a senha. A confirmação do e-mail continua obrigatória no próximo login. Não atribua automaticamente a conta ao endereço de exemplo do usuário. Os perfis existentes continuam responsáveis pelas permissões.
+
+Para atualizar a fonte integrada depois da instalação:
+
+```bash
+git pull --ff-only origin main
 bash scripts/operafrota.sh start
 ```
 
-O preparador exige as pastas completas, cria uma cópia privada do código sem `.env`, bancos ou ambientes virtuais e copia anexos para o volume privado. O SQLite opcional é copiado com a API de backup, preservando o original. A configuração privada contém uma chave aleatória exclusiva; não é sobrescrita numa segunda execução. Para uma instalação sem dados anteriores, omita o segundo argumento.
+O início copia a nova fonte integrada para a área privada, preserva a versão anterior em `operafrota-source-backups`, recompila a camada Django e recria o container para carregar o novo código. Banco, anexos e configuração privada são preservados. Fontes externas não são substituídas automaticamente. O build do Next.js é separado.
 
-O início cria um backup privado antes de migrar, executa as migrations do projeto e do acesso corporativo, aguarda a saúde do Django e valida o Caddy antes de habilitar o encaminhamento. Depois disso, `scripts/hostinger.sh` passa a incluir o overlay do OperaFrota nas próximas atualizações do site. `bash scripts/operafrota.sh status` mostra o serviço.
+Mantenha backup recorrente e restauração testada do diretório privado de dados, além do backup PostgreSQL do portal. SQLite deve permanecer em disco local e em uma única instância da aplicação.
 
-Atualizações da camada Django exigem executar novamente `bash scripts/operafrota.sh start`, que recompila essa aplicação e executa suas migrations após o backup. O build do portal Next.js continua separado.
+## Verificações
 
-Se a conta administrativa original não tem e-mail `@localiza.com`, o responsável deve atualizar o endereço dessa conta, de forma controlada, antes da confirmação; não crie nem promova uma conta apenas com base no e-mail de exemplo. O perfil existente continua necessário para gerir permissões.
+A cópia consistente do SQLite fornecido passou por migrations e verificação de integridade sem mudar as quantidades das tabelas originais, incluindo usuários e permissões. O arquivo fornecido permaneceu intacto. Essa verificação não substitui o teste das migrations e importações da pasta `operations`, ainda ausente.
 
-Backup recorrente e restauração do diretório privado de dados devem fazer parte da rotina da VPS, separadamente do backup PostgreSQL do portal. O SQLite deve permanecer em volume local e em uma única instância de aplicação.
-
-## Testes sem os dados fornecidos
-
-Na raiz do repositório:
+Os 20 testes de autenticação/preparação usam banco descartável e e-mail em memória:
 
 ```bash
-python3 -m venv .cache/operafrota/venv
-.cache/operafrota/venv/bin/python -m pip install 'Django>=5.2,<5.3'
 PYTHONPATH=integrations/operafrota DJANGO_SETTINGS_MODULE=integration_tests.settings .cache/operafrota/venv/bin/python -m django test integration_tests --noinput
 ```
 
-Os testes usam banco descartável e caixa postal em memória. Cobrem domínio, senha, confirmação real por token, expiração/reutilização, separação entre confirmação e recuperação, indisponibilidade de SMTP, CSRF, bloqueio de sessão sem confirmação, mudança de e-mail, desativação, limites compartilhados, sessões após redefinição, permissões preservadas, logs privados e cópia segura da preparação. Nenhum e-mail real é enviado e o SQLite corporativo não é utilizado nos testes.
+Os 22 testes das telas recebidas cobrem as regressões fornecidas, GF/RAC, carteiras, alterações, exportações, fotos privadas e preservação do administrador. Login, painel, atualização com histórico e fornecedores também foram verificados por navegador no computador e no celular, com dados sintéticos. O painel passou na verificação automatizada WCAG A/AA usada nesses testes.
+
+Esses testes de negócio usaram uma dependência temporária de teste para as URLs de `operations`, que respondia 503 e não implementava funções de negócio. Ela ficou somente na área privada `.cache` e não integra o código de produção. **As funções de Administração e importação de rede/NPS não foram testadas.** Após receber a pasta real, executar o conjunto com todas as dependências originais:
+
+```bash
+PYTHONPATH=integrations/operafrota/project:integrations/operafrota DJANGO_SETTINGS_MODULE=functional_tests.settings .cache/operafrota/venv/bin/python -m django test functional_tests --noinput
+```
+
+Os testes não enviam e-mails reais nem alteram o banco corporativo. A entrega SMTP, o acesso público com HTTPS e o funcionamento completo na VPS permanecem pendentes da instalação.

@@ -1,0 +1,84 @@
+from django.conf import settings
+from django.db import models
+
+
+class SupplierVisit(models.Model):
+    supplier = models.ForeignKey(
+        "vehicles.Supplier", on_delete=models.PROTECT, related_name="visits"
+    )
+    visited_at = models.DateField("data da visita", db_index=True)
+    visited_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="supplier_visits",
+    )
+    visit_type = models.CharField(
+        max_length=20,
+        choices=[("presencial", "Presencial"), ("remota", "Remota")],
+        default="presencial",
+    )
+    notes = models.TextField("observações", blank=True)
+    nps_discussed = models.BooleanField("NPS discutido", default=False)
+    action = models.TextField("ação combinada", blank=True)
+    action_owner = models.CharField("responsável pela ação", max_length=120, blank=True)
+    action_due = models.DateField("prazo da ação", null=True, blank=True)
+    vehicle_count = models.PositiveIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-visited_at", "-created_at"]
+        permissions = [("view_all_visits", "Pode ver todas as visitas")]
+
+
+class NPSSnapshot(models.Model):
+    supplier = models.ForeignKey(
+        "vehicles.Supplier", on_delete=models.PROTECT, related_name="nps_snapshots"
+    )
+    reference_period = models.DateField(db_index=True)
+    nps = models.DecimalField(max_digits=6, decimal_places=2, null=True, blank=True)
+    responses = models.PositiveIntegerField(default=0)
+    promoters = models.PositiveIntegerField(default=0)
+    neutrals = models.PositiveIntegerField(default=0)
+    detractors = models.PositiveIntegerField(default=0)
+    imported_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-reference_period"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["supplier", "reference_period"], name="uniq_supplier_nps_period"
+            )
+        ]
+
+
+class NPSResponse(models.Model):
+    supplier = models.ForeignKey(
+        "vehicles.Supplier", on_delete=models.PROTECT, related_name="nps_responses"
+    )
+    response_date = models.DateField(db_index=True)
+    score = models.PositiveSmallIntegerField(db_index=True)
+    comment = models.TextField(blank=True)
+    service_order = models.CharField(max_length=40, blank=True)
+    plate = models.CharField(max_length=7, blank=True)
+    segment = models.CharField(max_length=80, blank=True)
+    service = models.CharField(max_length=120, blank=True)
+    survey_type = models.CharField(max_length=100, blank=True)
+    origin = models.CharField(max_length=100, blank=True)
+    cluster = models.CharField(max_length=100, blank=True)
+    source_key = models.CharField(max_length=64, unique=True)
+    imported_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-response_date", "-id"]
+        indexes = [
+            models.Index(fields=["supplier", "response_date"]),
+            models.Index(fields=["score"]),
+        ]
+
+    @property
+    def classification(self):
+        if self.score >= 9:
+            return "Promotor"
+        if self.score >= 7:
+            return "Neutro"
+        return "Detrator"

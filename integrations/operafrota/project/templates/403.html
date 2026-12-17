@@ -1,0 +1,9 @@
+{% extends 'base.html' %}
+{% block content %}
+<section class="card card-body mx-auto mobile-form">
+  <h1 class="h3">Acesso restrito</h1>
+  <p>Seu e-mail precisa estar confirmado e seu perfil deve ter permissão para esta área.</p>
+  <p>Se o endereço já foi confirmado, solicite ao administrador do OperaFrota a atribuição do perfil e da carteira de trabalho.</p>
+  <a href="{% url 'dashboard' %}">Voltar ao OperaFrota</a>
+</section>
+{% endblock %}

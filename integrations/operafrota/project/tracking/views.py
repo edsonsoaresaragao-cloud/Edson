@@ -1,0 +1,157 @@
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required, permission_required
+from django.shortcuts import get_object_or_404, redirect, render
+from django.http import FileResponse, Http404
+from django.contrib.auth import get_user_model
+from .forms import EpisodeForm, UpdateForm, CloseForm
+from .models import Episode, UpdatePhoto
+from .services import register_update, close_episode, reopen_episode
+from accounts.access import visible_episodes, visible_suppliers
+
+
+@login_required
+@permission_required("tracking.add_episode", raise_exception=True)
+def episode_create(request):
+    form = EpisodeForm(request.POST or None)
+    if not request.user.has_perm("tracking.view_all_episodes"):
+        form.fields["vehicle"].queryset = form.fields["vehicle"].queryset.filter(
+            pk__in=visible_episodes(request.user).values("vehicle_id")
+        )
+        form.fields["supplier"].queryset = visible_suppliers(request.user)
+        form.fields["assigned_to"].initial = request.user.pk
+        form.fields["assigned_to"].queryset = form.fields[
+            "assigned_to"
+        ].queryset.filter(pk=request.user.pk)
+        form.fields["assigned_to"].disabled = True
+    if form.is_valid():
+        e = form.save(commit=False)
+        e.created_by = request.user
+        e.save()
+        messages.success(request, "Acompanhamento cadastrado.")
+        return redirect("tracking:detail", e.pk)
+    return render(
+        request, "tracking/form.html", {"form": form, "title": "Novo acompanhamento"}
+    )
+
+
+@login_required
+@permission_required("tracking.view_episode", raise_exception=True)
+def episode_detail(request, pk):
+    e = get_object_or_404(
+        visible_episodes(request.user).select_related(
+            "vehicle", "supplier", "status", "assigned_to"
+        ),
+        pk=pk,
+    )
+    order = request.GET.get("ordem", "desc")
+    updates = e.updates.all().order_by(
+        "created_at" if order == "asc" else "-created_at"
+    )
+    return render(
+        request,
+        "tracking/detail.html",
+        {"episode": e, "updates": updates, "order": order},
+    )
+
+
+@login_required
+@permission_required("tracking.add_update", raise_exception=True)
+def quick_update(request, pk):
+    e = get_object_or_404(visible_episodes(request.user), pk=pk, closed_at__isnull=True)
+    can_assign = request.user.has_perm("tracking.change_episode")
+    form = UpdateForm(
+        request.POST or None,
+        request.FILES or None,
+        initial={
+            "status": e.status_id,
+            "assigned_to": e.assigned_to_id,
+            "expected_at": e.expected_at,
+            "next_action_at": e.next_action_at,
+        },
+    )
+    if not can_assign:
+        form.fields["assigned_to"].queryset = get_user_model().objects.filter(
+            pk=e.assigned_to_id
+        )
+        form.fields["assigned_to"].disabled = True
+    if form.is_valid():
+        up = register_update(
+            episode=e,
+            user=request.user,
+            comment=form.cleaned_data["comment"],
+            status=form.cleaned_data["status"],
+            assignee_marker=can_assign,
+            assignee=form.cleaned_data["assigned_to"],
+            expected_marker=True,
+            expected=form.cleaned_data["expected_at"],
+            next_action=form.cleaned_data["next_action_at"],
+            origin="mobile" if request.POST.get("mobile") else "web",
+            contact_name=form.cleaned_data["contact_name"],
+            contact_phone=form.cleaned_data["contact_phone"],
+            contact_role=form.cleaned_data["contact_role"],
+        )
+        photo = form.cleaned_data.get("photos")
+        if photo:
+            UpdatePhoto.objects.create(update=up, image=photo, uploaded_by=request.user)
+        messages.success(request, "Atualização registrada com histórico.")
+        return redirect("tracking:detail", pk=e.pk)
+    return render(request, "tracking/quick_update.html", {"form": form, "episode": e})
+
+
+@login_required
+@permission_required("tracking.change_episode", raise_exception=True)
+def finish(request, pk):
+    e = get_object_or_404(visible_episodes(request.user), pk=pk, closed_at__isnull=True)
+    form = CloseForm(request.POST or None)
+    if form.is_valid():
+        close_episode(e, request.user, form.cleaned_data["reason"])
+        messages.success(request, "Acompanhamento finalizado.")
+        return redirect("tracking:detail", pk)
+    return render(
+        request,
+        "tracking/form.html",
+        {"form": form, "title": "Finalizar acompanhamento"},
+    )
+
+
+@login_required
+@permission_required("tracking.reopen_episode", raise_exception=True)
+def reopen(request, pk):
+    e = get_object_or_404(
+        visible_episodes(request.user), pk=pk, closed_at__isnull=False
+    )
+    form = CloseForm(request.POST or None)
+    if form.is_valid():
+        reopen_episode(e, request.user, form.cleaned_data["reason"])
+        messages.success(request, "Acompanhamento reaberto.")
+        return redirect("tracking:detail", pk)
+    return render(
+        request, "tracking/form.html", {"form": form, "title": "Reabrir acompanhamento"}
+    )
+
+
+@login_required
+@permission_required("tracking.view_update", raise_exception=True)
+def photo(request, pk):
+    item = get_object_or_404(
+        UpdatePhoto.objects.select_related("update"),
+        pk=pk,
+        update__episode__in=visible_episodes(request.user),
+    )
+    try:
+        stream = item.image.open("rb")
+    except (FileNotFoundError, OSError):
+        raise Http404("Anexo não encontrado.")
+    suffix = item.image.name.rsplit(".", 1)[-1].lower()
+    types = {
+        "jpg": "image/jpeg",
+        "jpeg": "image/jpeg",
+        "png": "image/png",
+        "webp": "image/webp",
+    }
+    return FileResponse(
+        stream,
+        content_type=types.get(suffix, "application/octet-stream"),
+        as_attachment=suffix not in types,
+        filename="evidencia." + (suffix if suffix in types else "bin"),
+    )

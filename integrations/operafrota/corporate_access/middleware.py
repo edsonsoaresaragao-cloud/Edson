@@ -13,7 +13,14 @@ class CorporateGateMiddleware:
         path = request.path_info
         try:
             match = resolve(path)
-            public = match.namespace == "corporate_access" and match.url_name in {"login", "register", "recover", "verify", "reset", "logout"}
+            public = match.namespace == "corporate_access" and match.url_name in {
+                "login",
+                "register",
+                "recover",
+                "verify",
+                "reset",
+                "logout",
+            }
         except Resolver404:
             public = False
         public = public or path == "/healthz"
@@ -21,7 +28,9 @@ class CorporateGateMiddleware:
             if request.user.is_authenticated:
                 logout(request)
             if path.startswith("/api/") or path.startswith("/media/"):
-                response = JsonResponse({"error": "Entre com um e-mail Localiza confirmado."}, status=401)
+                response = JsonResponse(
+                    {"error": "Entre com um e-mail Localiza confirmado."}, status=401
+                )
             else:
                 response = redirect("corporate_access:login")
         else:
@@ -33,5 +42,7 @@ class CorporateGateMiddleware:
         response["Referrer-Policy"] = "strict-origin"
         response["X-Content-Type-Options"] = "nosniff"
         if path.startswith("/acesso/"):
-            response["Content-Security-Policy"] = "default-src 'self'; style-src 'self'; script-src 'none'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+            response["Content-Security-Policy"] = (
+                "default-src 'self'; style-src 'self'; script-src 'none'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+            )
         return response

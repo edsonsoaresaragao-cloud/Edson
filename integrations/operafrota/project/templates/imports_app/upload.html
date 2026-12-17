@@ -1,0 +1,1 @@
+{% extends 'base.html' %}{% block content %}<h1 class="h3">Importar planilha</h1><div class="alert alert-warning">Use uma cópia protegida. A prévia não grava episódios.</div><form method="post" enctype="multipart/form-data" class="card card-body">{% csrf_token %}{{ form.as_p }}<button class="btn btn-primary">Gerar prévia</button></form>{% endblock %}

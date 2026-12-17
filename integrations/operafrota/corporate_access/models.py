@@ -12,7 +12,9 @@ class MailChallenge(models.Model):
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
     email = models.EmailField()
     digest = models.CharField(max_length=64, unique=True)
-    purpose = models.CharField(max_length=12, choices=[("verify", "Confirmar"), ("reset", "Redefinir")])
+    purpose = models.CharField(
+        max_length=12, choices=[("verify", "Confirmar"), ("reset", "Redefinir")]
+    )
     expires_at = models.DateTimeField(db_index=True)
     used_at = models.DateTimeField(null=True, blank=True)
 
