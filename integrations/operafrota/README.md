@@ -4,9 +4,9 @@ O botão **OperaFrota** fica entre **Academy** e **Doar via Pix**, no computador
 
 ## Situação dos arquivos
 
-O código recebido de `config`, `accounts`, `vehicles`, `tracking`, `dashboards`, `imports_app`, `audits`, `suppliers`, `templates` e `static`, mais os arquivos Python da raiz, está integrado em `project/`.
+O código recebido de `config`, `accounts`, `vehicles`, `tracking`, `dashboards`, `imports_app`, `audits`, `suppliers`, `templates`, `static` e `operations`, mais os arquivos Python da raiz, está integrado em `project/`.
 
-**Ainda falta a pasta original `operations/`.** Ela é importada pela configuração e pelas URLs e implementa a Administração e as importações de rede/NPS. O usuário confirmou que essa pasta existe no computador; o ZIP ainda não foi recebido. O preparador recusa essa fonte incompleta, antes de copiar dados ou habilitar o serviço. O sistema completo ainda não foi implantado na Hostinger. Até lá, a rota do Next.js informa que a instalação está em preparação.
+A pasta original `operations/` foi recebida e integrada: a Administração e as importações de rede/NPS agora são executadas com o código completo. O preparador validou a fonte completa e os testes não usam mais substitutos de módulos. O sistema ainda não foi implantado na Hostinger; até a ativação, a rota do Next.js informa que a instalação está em preparação.
 
 O banco recebido referencia quatro arquivos de importação, mas nenhum arquivo de foto. A pasta `media/` não foi fornecida: para preservar também as planilhas originais, é necessário transferi-la para a área privada da VPS. As linhas e os resultados já gravados no SQLite são independentes desses arquivos.
 
@@ -35,9 +35,13 @@ Os links recebidos foram adaptados para o prefixo `/operafrota/`, inclusive logi
 
 O container roda sem root com uma cópia privada somente para leitura da fonte. Banco e anexos ficam em `.cache/hostinger/operafrota-data`, fora do Git e do contexto de build do portal. A porta 8000 fica somente na rede interna do Compose, sem publicação no host. O Caddy remove o prefixo e `FORCE_SCRIPT_NAME` mantém os links corretos.
 
+A importação de rede mantém a regra recebida de filtrar a divisional NDE e usar o primeiro técnico antes de `/`; responsáveis manuais não são sobrescritos. O responsável de referência do código recebido continua sendo usado quando o nome está vazio ou inválido. Para vincular a carteira, o nome precisa corresponder a um único usuário ativo que já tenha `view_episode`. Um nome escolhido no autocadastro, sem perfil autorizado, não assume uma carteira. Nomes ambíguos ficam sem vínculo para revisão administrativa.
+
+CNPJ numérico ou formatado mantém zeros iniciais; identificadores com mais de 14 dígitos não são truncados para outro fornecedor. NPS aceita somente notas inteiras de 0 a 10. Respostas repetidas conservam a chave de deduplicação do projeto original, e os totais mensais são recalculados por fornecedor. O painel mostra NPS dos fornecedores com episódios ativos no filtro atual; o histórico completo por fornecedor fica em Fornecedores.
+
 As novas senhas usam PBKDF2; os formatos antigos PBKDF2/PBKDF2-SHA1/scrypt continuam verificáveis. Não há seed automático, criação de alunos/usuários fictícios ou redefinição automática de perfis existentes.
 
-## Instalação após receber `operations/`
+## Instalação na Hostinger
 
 Preserve os originais do computador e transfira o SQLite e `media/` para um diretório privado da VPS, por exemplo `/opt/operafrota-original`. Não os coloque em `public/` nem no Git.
 
@@ -78,7 +82,7 @@ Mantenha backup recorrente e restauração testada do diretório privado de dado
 
 ## Verificações
 
-A cópia consistente do SQLite fornecido passou por migrations e verificação de integridade sem mudar as quantidades das tabelas originais, incluindo usuários e permissões. O arquivo fornecido permaneceu intacto. Essa verificação não substitui o teste das migrations e importações da pasta `operations`, ainda ausente.
+A cópia consistente do SQLite fornecido passou pelas migrations com todos os módulos originais e pela verificação de integridade. As linhas das tabelas originais de negócio, usuários, grupos e atribuições de permissões permaneceram idênticas. O arquivo fornecido permaneceu intacto.
 
 Os 20 testes de autenticação/preparação usam banco descartável e e-mail em memória:
 
@@ -86,12 +90,13 @@ Os 20 testes de autenticação/preparação usam banco descartável e e-mail em 
 PYTHONPATH=integrations/operafrota DJANGO_SETTINGS_MODULE=integration_tests.settings .cache/operafrota/venv/bin/python -m django test integration_tests --noinput
 ```
 
-Os 22 testes das telas recebidas cobrem as regressões fornecidas, GF/RAC, carteiras, alterações, exportações, fotos privadas e preservação do administrador. Login, painel, atualização com histórico e fornecedores também foram verificados por navegador no computador e no celular, com dados sintéticos. O painel passou na verificação automatizada WCAG A/AA usada nesses testes.
-
-Esses testes de negócio usaram uma dependência temporária de teste para as URLs de `operations`, que respondia 503 e não implementava funções de negócio. Ela ficou somente na área privada `.cache` e não integra o código de produção. **As funções de Administração e importação de rede/NPS não foram testadas.** Após receber a pasta real, executar o conjunto com todas as dependências originais:
-
+Os 30 testes funcionais usam todos os módulos reais recebidos. Cobrem as regressões fornecidas, GF/RAC, carteiras, alterações, exportações, fotos privadas, preservação do administrador e as novas importações de rede/NPS. Verificam colunas acentuadas, NDE, responsáveis manuais, duplicação, meses separados, notas inválidas, CNPJ numérico/formatado, rollback de falhas e acesso restrito ao administrador. Não existe substituto de `operations` nos caminhos desses testes.
 ```bash
 PYTHONPATH=integrations/operafrota/project:integrations/operafrota DJANGO_SETTINGS_MODULE=functional_tests.settings .cache/operafrota/venv/bin/python -m django test functional_tests --noinput
 ```
+
+Login, painel, histórico e fornecedores foram verificados por navegador com dados sintéticos. A Administração, o upload real de Excel e a visualização do NPS também passaram no computador e no celular; as telas de Administração e importação passaram na verificação automatizada WCAG A/AA usada nesses testes.
+
+A imagem de produção Docker foi construída e executada sem root, com a fonte completa somente para leitura e banco descartável. Passaram migrations, estáticos locais, rotas com `/operafrota`, cookies seguros, PBKDF2, login/logout/importações com CSRF, admin nativo, idempotência do NPS, saúde do banco e recusa de cadastro sem SMTP.
 
 Os testes não enviam e-mails reais nem alteram o banco corporativo. A entrega SMTP, o acesso público com HTTPS e o funcionamento completo na VPS permanecem pendentes da instalação.
