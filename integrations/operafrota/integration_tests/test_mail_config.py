@@ -140,11 +140,12 @@ class MailConfigurationTests(TestCase):
             ), patch.object(
                 module,
                 "getpass",
-                side_effect=["abcd efgh ijkl mnop", "abcdefghijklmnop"],
-            ), patch(
+                return_value="abcd efgh ijkl mnop",
+            ) as password_prompt, patch(
                 "sys.stdout", output
             ):
                 module.configure()
+            password_prompt.assert_called_once()
             encoded = next(
                 line.split("=", 1)[1]
                 for line in private.read_text().splitlines()
@@ -162,7 +163,7 @@ class MailConfigurationTests(TestCase):
             with patch.object(module, "ROOT", root), patch.object(
                 module.sys.stdin, "isatty", return_value=True
             ), patch(
-                "builtins.input", side_effect=["1", "fixture@gmail.com", ""]
+                "builtins.input", side_effect=["2", "fixture@example.test", ""]
             ), patch.object(
                 module,
                 "getpass",
@@ -178,6 +179,23 @@ class MailConfigurationTests(TestCase):
             with self.assertRaisesRegex(ValueError, "Prepare o OperaFrota"):
                 module.save_config(fixture_config(), root=root)
             self.assertEqual(list(root.iterdir()), [])
+
+    def test_invalid_gmail_key_does_not_replace_private_configuration(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            _, private, _, initial = self.private_root(root)
+            with patch.object(module, "ROOT", root), patch.object(
+                module.sys.stdin, "isatty", return_value=True
+            ), patch(
+                "builtins.input", side_effect=["1", "fixture@gmail.com", ""]
+            ), patch.object(
+                module, "getpass", return_value="too-short"
+            ), patch(
+                "sys.stdout", StringIO()
+            ):
+                with self.assertRaisesRegex(ValueError, "16 caracteres"):
+                    module.configure()
+            self.assertEqual(private.read_text(), initial)
 
     def test_production_settings_prioritize_private_mail_and_use_tls(self):
         config = fixture_config()
@@ -256,6 +274,10 @@ class MailCheckTests(SimpleTestCase):
             ),
             (ssl.SSLError("synthetic-secret-provider-detail"), "validar TLS"),
             (TimeoutError("synthetic-secret-provider-detail"), "conectar ao SMTP"),
+            (
+                smtplib.SMTPServerDisconnected("synthetic-secret-provider-detail"),
+                "SMTPServerDisconnected",
+            ),
         ]
         for error, message in failures:
             with self.subTest(kind=type(error).__name__):

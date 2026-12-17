@@ -97,11 +97,16 @@ def configure():
     user = input(user_prompt).strip()
     sender = input("Endereço remetente [igual ao usuário]: ").strip() or user
     password = getpass("Senha de app/SMTP da conta remetente (oculta): ")
-    repeat = getpass("Repita a senha de app/SMTP: ")
     if provider == "1":
-        password, repeat = password.replace(" ", ""), repeat.replace(" ", "")
-    if password != repeat:
-        raise ValueError("As senhas não conferem. Configuração mantida.")
+        password = "".join(password.split())
+        if not re.fullmatch(r"[A-Za-z0-9]{16}", password):
+            raise ValueError(
+                "A senha de app Google precisa ter 16 caracteres, sem contar os espaços. Configuração mantida."
+            )
+    else:
+        repeat = getpass("Repita a senha de app/SMTP: ")
+        if password != repeat:
+            raise ValueError("As senhas não conferem. Configuração mantida.")
     save_config(
         {
             "host": host,

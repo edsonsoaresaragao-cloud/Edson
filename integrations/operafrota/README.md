@@ -77,7 +77,7 @@ git pull --ff-only origin main &&
 bash scripts/operafrota.sh email
 ```
 
-Escolha `1` (Gmail), informe seu Gmail pessoal completo como remetente, pressione Enter para usar o mesmo endereço no campo remetente e digite a senha de app duas vezes. A senha fica oculta. O comando usa `smtp.gmail.com:587` com STARTTLS, aplica a configuração ao container e verifica conexão/autenticação. A opção `2` usa uma caixa Hostinger já criada (`smtp.hostinger.com:465`, SSL); a opção `3` permite informar outro SMTP.
+Escolha `1` (Gmail), informe seu Gmail pessoal completo como remetente, pressione Enter para usar o mesmo endereço no campo remetente e cole a senha de app uma única vez. O formato de 16 caracteres é validado antes de salvar, e os espaços entre grupos são removidos. A senha fica oculta. O comando usa `smtp.gmail.com:587` com STARTTLS, aplica a configuração ao container e verifica conexão/autenticação. A opção `2` usa uma caixa Hostinger já criada (`smtp.hostinger.com:465`, SSL); a opção `3` permite informar outro SMTP.
 
 A configuração fica exclusivamente em `.cache/hostinger/operafrota.env`, com permissão `600` e backup privado anterior. O valor `OPERAFROTA_SMTP_SECRET_B64` codifica os campos para impedir que caracteres de senha sejam interpretados pelo Compose; **continua sendo um segredo**, não é criptografia. Não o publique. Banco, identidades, perfis e `.env` do portal não são alterados. A configuração dedicada tem prioridade sobre o SMTP compartilhado já existente no `.env` do portal; sem ela, a configuração anterior continua funcionando.
 
@@ -86,6 +86,8 @@ Para repetir somente o diagnóstico, sem enviar mensagens:
 ```bash
 bash scripts/operafrota.sh email-check
 ```
+
+Se uma tentativa anterior mostrou “As senhas não conferem. Configuração mantida”, a nova chave não foi salva e o container continuou usando a configuração anterior. A opção Gmail agora recebe a chave uma vez; outras opções SMTP continuam pedindo confirmação. Uma chave Gmail com formato inválido mantém o arquivo privado anterior intacto.
 
 O diagnóstico não imprime credenciais, não envia e-mails, não confirma contas e não redefine senhas de acesso. Ele distingue configuração ausente, falha de autenticação e falha de TLS/conexão. Após o diagnóstico passar, entre novamente em `/operafrota/acesso/entrar/` com o endereço Localiza e a senha exclusiva do OperaFrota: essa solicitação envia o link de confirmação. A conexão SMTP aceita não garante entrega; confira também a caixa de entrada e o lixo eletrônico do destinatário.
 
@@ -132,7 +134,7 @@ Mantenha backup recorrente e restauração testada do diretório privado de dado
 
 A cópia consistente do SQLite fornecido passou pelas migrations com todos os módulos originais e pela verificação de integridade. As linhas das tabelas originais de negócio, usuários, grupos e atribuições de permissões permaneceram idênticas. O arquivo fornecido permaneceu intacto.
 
-Os 31 testes de autenticação/preparação/e-mail usam banco descartável e e-mail em memória:
+Os 32 testes de autenticação/preparação/e-mail usam banco descartável e e-mail em memória:
 
 ```bash
 PYTHONPATH=integrations/operafrota DJANGO_SETTINGS_MODULE=integration_tests.settings .cache/operafrota/venv/bin/python -m django test integration_tests --noinput

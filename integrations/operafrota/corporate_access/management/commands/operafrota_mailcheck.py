@@ -36,6 +36,10 @@ class Command(BaseCommand):
             raise CommandError(
                 "SMTP recusou o usuário ou a senha. No Gmail, use uma senha de app Google; na Hostinger, a senha da caixa remetente."
             ) from None
+        except smtplib.SMTPServerDisconnected:
+            raise CommandError(
+                "O servidor SMTP encerrou a sessão antes de concluir a autenticação (SMTPServerDisconnected). A configuração foi mantida; é necessário diagnosticar a negociação SMTP."
+            ) from None
         except ssl.SSLError:
             raise CommandError(
                 "Falha ao validar TLS. Confira o host e a porta SMTP."
