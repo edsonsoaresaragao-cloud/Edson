@@ -1,0 +1,45 @@
+{% load static %}
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow,noarchive">
+  <title>{{ title }} · OperaFrota</title>
+  <link rel="stylesheet" href="{% static 'corporate_access/access.css' %}">
+</head>
+<body>
+  <header><a href="/">EDSON OFICINA<span>CONHECIMENTO QUE MOVIMENTA A MECÂNICA</span></a></header>
+  <main>
+    <p class="eyebrow">GESTÃO DE FROTA / ACESSO RESTRITO</p>
+    <h1>OperaFrota<span>.</span></h1>
+    <p class="intro">Acesse com seu e-mail <strong>@localiza.com</strong> confirmado.</p>
+    <section aria-labelledby="access-title">
+      <h2 id="access-title">{{ title }}</h2>
+      {% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
+      {% if notice %}<p class="notice" role="status">{{ notice }}</p>{% endif %}
+      {% if form %}
+        <form method="post">
+          {% csrf_token %}
+          {{ form.non_field_errors }}
+          {% for field in form %}
+            <div class="field">{{ field.label_tag }}{{ field }}{{ field.errors }}</div>
+          {% endfor %}
+          <button type="submit">Continuar</button>
+        </form>
+      {% endif %}
+      {% if confirm %}
+        <p>Confirme que você solicitou este acesso.</p>
+        <form method="post">{% csrf_token %}<button type="submit">Confirmar meu e-mail</button></form>
+      {% endif %}
+      <p class="hint">Use uma senha exclusiva do OperaFrota, diferente da sua senha corporativa.</p>
+      <nav aria-label="Acesso ao OperaFrota">
+        <a href="{% url 'corporate_access:login' %}">Entrar</a>
+        <a href="{% url 'corporate_access:register' %}">Criar acesso</a>
+        <a href="{% url 'corporate_access:recover' %}">Recuperar senha</a>
+      </nav>
+    </section>
+    <p class="footnote">O e-mail confirma a posse da caixa postal. O administrador do OperaFrota define as permissões de cada conta.</p>
+  </main>
+</body>
+</html>

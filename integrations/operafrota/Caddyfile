@@ -1,0 +1,8 @@
+@operafrota_root path /operafrota
+redir @operafrota_root /operafrota/ 308
+handle_path /operafrota/* {
+    request_body {
+        max_size 20MB
+    }
+    reverse_proxy operafrota:8000
+}

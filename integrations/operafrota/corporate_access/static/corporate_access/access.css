@@ -1,0 +1,154 @@
+:root {
+  font-family: Arial, sans-serif;
+  color: #e9f1fa;
+  background: #0f1827;
+  color-scheme: dark;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+header {
+  padding: 24px max(20px, calc((100% - 1100px) / 2));
+  border-bottom: 1px solid #334157;
+  background: #182536;
+}
+a {
+  color: #ffc17c;
+  text-underline-offset: 4px;
+}
+header a {
+  font-size: 20px;
+  font-weight: 800;
+  color: #f4f7fa;
+  text-decoration: none;
+}
+header span {
+  display: block;
+  font-size: 9px;
+  letter-spacing: 2px;
+  margin-top: 7px;
+  color: #b9c8da;
+}
+main {
+  width: min(100% - 32px, 510px);
+  margin: 55px auto;
+}
+.eyebrow {
+  font-size: 11px;
+  letter-spacing: 2px;
+  color: #ffb46d;
+}
+h1 {
+  font-size: 48px;
+  margin: 15px 0;
+}
+h1 span {
+  color: #ff831a;
+}
+.intro,
+.hint,
+.footnote {
+  font-size: 14px;
+  line-height: 1.7;
+  color: #b8c9dc;
+}
+section {
+  background: #192739;
+  border: 1px solid #3d5066;
+  border-radius: 14px;
+  padding: 28px;
+  margin-top: 25px;
+}
+h2 {
+  font-size: 22px;
+  margin: 0 0 22px;
+}
+.field {
+  margin: 18px 0;
+}
+label {
+  display: block;
+  font-size: 14px;
+  margin: 0 0 9px;
+}
+input {
+  width: 100%;
+  padding: 13px;
+  border-radius: 6px;
+  border: 1px solid #748ca4;
+  background: #101c2b;
+  color: #f2f6fc;
+  min-height: 46px;
+  font: inherit;
+}
+button {
+  padding: 13px 20px;
+  min-height: 46px;
+  border-radius: 6px;
+  background: #ff861e;
+  color: #151b24;
+  border: 0;
+  font: inherit;
+  font-weight: 700;
+  width: 100%;
+  cursor: pointer;
+}
+input:focus-visible,
+button:focus-visible,
+a:focus-visible {
+  outline: 3px solid #ffbd77;
+  outline-offset: 4px;
+}
+nav {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+  border-top: 1px solid #42566f;
+  padding-top: 20px;
+  margin-top: 22px;
+  font-size: 14px;
+}
+nav a {
+  min-height: 28px;
+  display: inline-flex;
+  align-items: center;
+}
+.notice {
+  padding: 15px;
+  background: #122f3b;
+  border: 1px solid #638da6;
+  border-radius: 6px;
+  font-size: 14px;
+  line-height: 1.8;
+}
+.error,
+.errorlist {
+  color: #ffd8cf;
+}
+.errorlist {
+  font-size: 13px;
+  padding-left: 20px;
+  line-height: 1.8;
+}
+.hint {
+  font-size: 12px;
+  margin: 20px 0;
+}
+.footnote {
+  font-size: 12px;
+  margin: 22px 4px;
+}
+@media (max-width: 500px) {
+  main {
+    margin-top: 32px;
+  }
+  h1 {
+    font-size: 40px;
+  }
+  section {
+    padding: 21px;
+  }
+}

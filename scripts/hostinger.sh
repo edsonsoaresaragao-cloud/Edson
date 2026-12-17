@@ -16,7 +16,12 @@ validate_domain() {
   done
 }
 compose() {
-  docker compose --env-file .env -f compose.prod.yaml -f compose.hostinger.yaml "$@"
+  if [ -f .cache/hostinger/operafrota.enabled ]; then
+    [ -f .cache/hostinger/operafrota.env ] || die 'Configuração privada do OperaFrota ausente.'
+    docker compose --env-file .env --env-file .cache/hostinger/operafrota.env -f compose.prod.yaml -f compose.hostinger.yaml -f compose.operafrota.yaml "$@"
+  else
+    docker compose --env-file .env -f compose.prod.yaml -f compose.hostinger.yaml "$@"
+  fi
 }
 configured() {
   [ -f .env ] || die 'Execute primeiro: bash scripts/hostinger.sh prepare dominio-completo'

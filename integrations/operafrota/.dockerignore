@@ -1,0 +1,8 @@
+integration_tests
+README.md
+**/__pycache__
+**/*.pyc
+**/.env
+**/.env.*
+**/*.sqlite3
+**/*.sqlite3-*

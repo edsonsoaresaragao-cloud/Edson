@@ -1,0 +1,46 @@
+# Optional overlay; enabled only after the complete Django source is prepared.
+services:
+  operafrota:
+    build: ./integrations/operafrota
+    image: edson-operafrota:local
+    user: "${OPERAFROTA_UID:-1000}:${OPERAFROTA_GID:-1000}"
+    environment:
+      DJANGO_SETTINGS_MODULE: edson_config.settings
+      OPERAFROTA_SECRET_KEY: "${OPERAFROTA_SECRET_KEY:?Prepare o OperaFrota primeiro}"
+      SECRET_KEY: "${OPERAFROTA_SECRET_KEY:?Prepare o OperaFrota primeiro}"
+      DEBUG: "False"
+      DOMAIN: "${DOMAIN:?Configure DOMAIN}"
+      POSTGRES_HOST: ""
+      SMTP_HOST: "${SMTP_HOST:-}"
+      SMTP_PORT: "${SMTP_PORT:-587}"
+      SMTP_USER: "${SMTP_USER:-}"
+      SMTP_PASSWORD: "${SMTP_PASSWORD:-}"
+      SMTP_FROM: "${SMTP_FROM:-}"
+    volumes:
+      - "${OPERAFROTA_SOURCE_DIR:?Prepare o projeto completo}:/upstream:ro"
+      - "${OPERAFROTA_DATA_DIR:?Prepare o banco privado}:/data"
+    expose: ["8000"]
+    read_only: true
+    tmpfs: ["/tmp:mode=1777,size=128m"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    restart: unless-stopped
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=4)",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+  proxy:
+    volumes:
+      - "./integrations/operafrota/Caddyfile:/etc/caddy/operafrota/gateway.caddy:ro"
