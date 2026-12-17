@@ -16,6 +16,7 @@ services:
       SMTP_USER: "${SMTP_USER:-}"
       SMTP_PASSWORD: "${SMTP_PASSWORD:-}"
       SMTP_FROM: "${SMTP_FROM:-}"
+      OPERAFROTA_SMTP_SECRET_B64: "${OPERAFROTA_SMTP_SECRET_B64:-}"
     volumes:
       - "${OPERAFROTA_SOURCE_DIR:?Prepare o projeto completo}:/upstream:ro"
       - "${OPERAFROTA_DATA_DIR:?Prepare o banco privado}:/data"

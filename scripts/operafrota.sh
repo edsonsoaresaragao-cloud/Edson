@@ -26,10 +26,20 @@ case "${1:-help}" in
   owner)
     compose exec operafrota python -m django operafrota_owner
     ;;
+  email)
+    python3 scripts/configure-operafrota-mail.py
+    compose config --quiet
+    compose build operafrota
+    compose up -d --wait --force-recreate operafrota
+    compose exec -T operafrota python -m django operafrota_mailcheck
+    ;;
+  email-check)
+    compose exec -T operafrota python -m django operafrota_mailcheck
+    ;;
   status)
     compose ps operafrota
     ;;
   *)
-    printf '%s\n' 'Uso: bash scripts/operafrota.sh prepare --database BANCO.sqlite3 | prepare --new-database | start | owner | status'
+    printf '%s\n' 'Uso: bash scripts/operafrota.sh prepare --database BANCO.sqlite3 | prepare --new-database | start | owner | email | email-check | status'
     ;;
 esac

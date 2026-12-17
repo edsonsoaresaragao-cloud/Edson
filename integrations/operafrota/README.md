@@ -65,6 +65,30 @@ scp .\db.sqlite3 root@189.24.33.119:/opt/operafrota-original/db.sqlite3
 
 Use um snapshot consistente ou feche o sistema local antes de copiar. Não execute `owner` até concluir `prepare` e `start`: ele precisa da configuração privada e do container em execução. A preparação recusa banco ausente e não cria uma base vazia automaticamente.
 
+## Configurar o envio de confirmação por Gmail
+
+Se a tela mostrar “Confirmação por e-mail indisponível”, o serviço SMTP pode estar ausente ou ter recusado a conexão/autenticação. A aplicação mantém a exigência de confirmação real do endereço Localiza.
+
+Depois de instalar o OperaFrota, gere uma [senha de app Google](https://myaccount.google.com/apppasswords) na conta Gmail pessoal remetente, com a verificação em duas etapas ativada. Ela é diferente da senha normal do Gmail e da senha de acesso ao OperaFrota. Digite-a somente no Console da VPS.
+
+```bash
+cd /opt/edson-oficina &&
+git pull --ff-only origin main &&
+bash scripts/operafrota.sh email
+```
+
+Escolha `1` (Gmail), informe seu Gmail pessoal completo como remetente, pressione Enter para usar o mesmo endereço no campo remetente e digite a senha de app duas vezes. A senha fica oculta. O comando usa `smtp.gmail.com:587` com STARTTLS, aplica a configuração ao container e verifica conexão/autenticação. A opção `2` usa uma caixa Hostinger já criada (`smtp.hostinger.com:465`, SSL); a opção `3` permite informar outro SMTP.
+
+A configuração fica exclusivamente em `.cache/hostinger/operafrota.env`, com permissão `600` e backup privado anterior. O valor `OPERAFROTA_SMTP_SECRET_B64` codifica os campos para impedir que caracteres de senha sejam interpretados pelo Compose; **continua sendo um segredo**, não é criptografia. Não o publique. Banco, identidades, perfis e `.env` do portal não são alterados. A configuração dedicada tem prioridade sobre o SMTP compartilhado já existente no `.env` do portal; sem ela, a configuração anterior continua funcionando.
+
+Para repetir somente o diagnóstico, sem enviar mensagens:
+
+```bash
+bash scripts/operafrota.sh email-check
+```
+
+O diagnóstico não imprime credenciais, não envia e-mails, não confirma contas e não redefine senhas de acesso. Ele distingue configuração ausente, falha de autenticação e falha de TLS/conexão. Após o diagnóstico passar, entre novamente em `/operafrota/acesso/entrar/` com o endereço Localiza e a senha exclusiva do OperaFrota: essa solicitação envia o link de confirmação. A conexão SMTP aceita não garante entrega; confira também a caixa de entrada e o lixo eletrônico do destinatário.
+
 ## Instalação na Hostinger
 
 Preserve os originais do computador e transfira o SQLite e `media/` para um diretório privado da VPS, por exemplo `/opt/operafrota-original`. Não os coloque em `public/` nem no Git.
@@ -108,7 +132,7 @@ Mantenha backup recorrente e restauração testada do diretório privado de dado
 
 A cópia consistente do SQLite fornecido passou pelas migrations com todos os módulos originais e pela verificação de integridade. As linhas das tabelas originais de negócio, usuários, grupos e atribuições de permissões permaneceram idênticas. O arquivo fornecido permaneceu intacto.
 
-Os 20 testes de autenticação/preparação usam banco descartável e e-mail em memória:
+Os 31 testes de autenticação/preparação/e-mail usam banco descartável e e-mail em memória:
 
 ```bash
 PYTHONPATH=integrations/operafrota DJANGO_SETTINGS_MODULE=integration_tests.settings .cache/operafrota/venv/bin/python -m django test integration_tests --noinput
@@ -122,5 +146,7 @@ PYTHONPATH=integrations/operafrota/project:integrations/operafrota DJANGO_SETTIN
 Login, painel, histórico e fornecedores foram verificados por navegador com dados sintéticos. A Administração, o upload real de Excel e a visualização do NPS também passaram no computador e no celular; as telas de Administração e importação passaram na verificação automatizada WCAG A/AA usada nesses testes.
 
 A imagem de produção Docker foi construída e executada sem root, com a fonte completa somente para leitura e banco descartável. Passaram migrations, estáticos locais, rotas com `/operafrota`, cookies seguros, PBKDF2, login/logout/importações com CSRF, admin nativo, idempotência do NPS, saúde do banco e recusa de cadastro sem SMTP.
+
+Os testes de SMTP também cobrem caracteres especiais na senha, gravação atômica, backup privado, preservação dos dados existentes, configuração TLS/SSL e mensagens de erro sem credenciais. As conexões externas são simuladas nesses testes; a verificação da conta real é executada pelo comando na VPS.
 
 Os testes não enviam e-mails reais nem alteram o banco corporativo. A entrega SMTP, o acesso público com HTTPS e o funcionamento completo na VPS permanecem pendentes da instalação.

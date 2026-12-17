@@ -71,14 +71,25 @@ SECURE_CONTENT_TYPE_NOSNIFF = True
 SECURE_REFERRER_POLICY = "strict-origin"
 X_FRAME_OPTIONS = "DENY"
 EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
-EMAIL_HOST = os.getenv("SMTP_HOST", "")
-EMAIL_PORT = int(os.getenv("SMTP_PORT", "587"))
-EMAIL_HOST_USER = os.getenv("SMTP_USER", "")
-EMAIL_HOST_PASSWORD = os.getenv("SMTP_PASSWORD", "")
+if os.getenv("OPERAFROTA_SMTP_SECRET_B64"):
+    from corporate_access.mail_config import decode_config
+
+    _private_mail = decode_config(os.environ["OPERAFROTA_SMTP_SECRET_B64"])
+    EMAIL_HOST = _private_mail["host"]
+    EMAIL_PORT = _private_mail["port"]
+    EMAIL_HOST_USER = _private_mail["user"]
+    EMAIL_HOST_PASSWORD = _private_mail["password"]
+    DEFAULT_FROM_EMAIL = _private_mail["sender"]
+    del _private_mail
+else:
+    EMAIL_HOST = os.getenv("SMTP_HOST", "")
+    EMAIL_PORT = int(os.getenv("SMTP_PORT", "587"))
+    EMAIL_HOST_USER = os.getenv("SMTP_USER", "")
+    EMAIL_HOST_PASSWORD = os.getenv("SMTP_PASSWORD", "")
+    DEFAULT_FROM_EMAIL = os.getenv("SMTP_FROM", "")
 EMAIL_USE_SSL = EMAIL_PORT == 465
 EMAIL_USE_TLS = not EMAIL_USE_SSL
 EMAIL_TIMEOUT = 15
-DEFAULT_FROM_EMAIL = os.getenv("SMTP_FROM", "")
 AUTH_PASSWORD_VALIDATORS = [
     {
         "NAME": "django.contrib.auth.password_validation.MinimumLengthValidator",
