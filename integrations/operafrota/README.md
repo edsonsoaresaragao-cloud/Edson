@@ -111,6 +111,24 @@ Se uma tentativa anterior mostrou “As senhas não conferem. Configuração man
 
 O diagnóstico não imprime credenciais, não envia e-mails, não confirma contas e não redefine senhas de acesso. Ele distingue configuração ausente, falha de autenticação e falha de TLS/conexão. Após o diagnóstico passar, entre novamente em `/operafrota/acesso/entrar/` com o endereço Localiza e a senha exclusiva do OperaFrota: essa solicitação envia o link de confirmação. A conexão SMTP aceita não garante entrega; confira também a caixa de entrada e o lixo eletrônico do destinatário.
 
+## Enviar confirmações aos usuários pendentes
+
+Cada usuário confirma somente o próprio e-mail; o acesso de uma pessoa não depende das confirmações dos demais. O status **Ativo** na lista de usuários é independente dessa confirmação.
+
+Para solicitar os links individuais das contas ativas ainda não confirmadas, execute no Console da VPS:
+
+```bash
+cd /opt/edson-oficina &&
+git pull --ff-only origin main &&
+bash scripts/operafrota.sh confirmations
+```
+
+O comando usa o SMTP configurado do OperaFrota e a URL HTTPS do domínio da VPS. Ignora e-mails fora do domínio exato Localiza, endereços duplicados, contas inativas e contas já confirmadas. Uma solicitação ainda válida não é repetida. Cada mensagem contém apenas o link da própria conta, com validade de 30 minutos; não há confirmação automática, troca de senha, ativação ou atribuição de perfil.
+
+Os limites existentes de envio são preservados. Ao atingir o limite, o comando informa que deve ser repetido depois; contas ainda não contatadas têm prioridade no próximo lote. Falhas SMTP interrompem o lote e mostram somente o tipo do erro. O resumo informa o total encaminhado, os já confirmados, as solicitações ainda válidas e os cadastros para revisar; links e tokens não são impressos.
+
+Esse comando passa o script do repositório por stdin ao container em execução. Não precisa recompilar a imagem nem reiniciar a aplicação para esse envio.
+
 ## Instalação na Hostinger
 
 Preserve os originais do computador e transfira o SQLite e `media/` para um diretório privado da VPS, por exemplo `/opt/operafrota-original`. Não os coloque em `public/` nem no Git.
@@ -154,7 +172,7 @@ Mantenha backup recorrente e restauração testada do diretório privado de dado
 
 A cópia consistente do SQLite fornecido passou pelas migrations com todos os módulos originais e pela verificação de integridade. As linhas das tabelas originais de negócio, usuários, grupos e atribuições de permissões permaneceram idênticas. O arquivo fornecido permaneceu intacto.
 
-Os 32 testes de autenticação/preparação/e-mail usam banco descartável e e-mail em memória:
+Os 37 testes de autenticação/preparação/e-mail usam banco descartável e e-mail em memória:
 
 ```bash
 PYTHONPATH=integrations/operafrota DJANGO_SETTINGS_MODULE=integration_tests.settings .cache/operafrota/venv/bin/python -m django test integration_tests --noinput
@@ -182,3 +200,5 @@ Os testes não enviam e-mails reais nem alteram o banco corporativo. A entrega S
 Os 11 testes do perfil administrativo reproduzem uma conta ativa no grupo `ADMINISTRADOR`, sem privilégios técnicos de superusuário. Verificam login, menu, todas as telas administrativas, atribuição pelo editor, gestão de contas, prévia/confirmação de BI e importações reais de rede/NPS em banco sintético. Também verificam confirmação de e-mail, inatividade, revogação do perfil, CSRF, bloqueio de gestores/grupos parecidos e proteção dos superusuários.
 
 No navegador, uma conta sintética com esse perfil e sem superusuário passou por login, menu administrativo, criação/edição/exclusão de usuários e prévia/confirmação de importação BI no computador e no celular. Senhas, identidades e contas reais não foram alteradas nesses testes.
+
+Os cinco testes do envio em lote usam somente banco descartável e e-mail em memória. Verificam destinatários individuais, contas ativas, domínio Localiza, duplicados, confirmações existentes, links recentes, idempotência, limites e prioridade do próximo lote. Também conferem o prefixo `/operafrota/`, recusa sem SMTP e falhas sem exibir tokens ou credenciais. Nenhum e-mail real é enviado nesses testes.

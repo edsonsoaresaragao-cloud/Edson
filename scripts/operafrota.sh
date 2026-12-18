@@ -36,10 +36,13 @@ case "${1:-help}" in
   email-check)
     compose exec -T operafrota python -m django operafrota_mailcheck
     ;;
+  confirmations)
+    compose exec -T operafrota python - < scripts/send-operafrota-confirmations.py
+    ;;
   status)
     compose ps operafrota
     ;;
   *)
-    printf '%s\n' 'Uso: bash scripts/operafrota.sh prepare --database BANCO.sqlite3 | prepare --new-database | start | owner | email | email-check | status'
+    printf '%s\n' 'Uso: bash scripts/operafrota.sh prepare --database BANCO.sqlite3 | prepare --new-database | start | owner | email | email-check | confirmations | status'
     ;;
 esac
