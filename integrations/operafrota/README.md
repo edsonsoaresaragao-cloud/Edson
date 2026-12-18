@@ -67,7 +67,7 @@ CNPJ numérico ou formatado mantém zeros iniciais; identificadores com mais de 
 
 O filtro **Técnico**, entre região e fornecedor, está disponível no Painel do Gestor e no Monitoramento. Usa o responsável da oficina exibido nas tabelas: nome do usuário vinculado (ou seu usuário quando não há nome completo), nome importado quando não há vínculo e **Sem responsável** quando não há nome. As opções vêm somente da carteira autorizada. A seleção combina região, fornecedor, segmento e, no Monitoramento, placa/SS; a paginação e o CSV mantêm os mesmos filtros. Aplicar ou limpar os filtros do painel preserva a aba selecionada, incluindo Produtividade.
 
-Os históricos de entradas, saídas e estoque anterior são totais por segmento, sem atribuição por técnico, região ou fornecedor. Com esses filtros de carteira aplicados, os cartões históricos mostram `—` e orientam limpar os filtros para consultar o histórico do segmento. Estoque atual, produtividade, visitas e NPS seguem a carteira filtrada.
+Os históricos de entradas, saídas e placas anteriores são totais por segmento, sem atribuição por técnico, região ou fornecedor. Com esses filtros de carteira aplicados, os cartões históricos mostram `—` e orientam limpar os filtros para consultar o histórico do segmento. O cartão “Placas anterior” vem antes de “Placas atual”, sem subtítulos nos seis indicadores da Visão Geral. Placas atuais, produtividade, visitas e NPS seguem a carteira filtrada.
 
 As novas senhas usam PBKDF2; os formatos antigos PBKDF2/PBKDF2-SHA1/scrypt continuam verificáveis. Não há seed automático, criação de alunos/usuários fictícios ou redefinição automática de perfis existentes.
 

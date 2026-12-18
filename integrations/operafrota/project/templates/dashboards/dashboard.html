@@ -31,12 +31,12 @@
   <div id="visao" role="tabpanel" aria-labelledby="tab-visao" class="tab-pane{% if active_tab == 'visao' %} show active{% endif %}">
     {% if history_filtered %}<p class="small text-muted">Limpe os filtros de região, técnico e fornecedor para consultar o histórico de entradas, saídas e estoque do segmento.</p>{% endif %}
     <div class="stat-grid">
-      {% include 'dashboards/stat_card.html' with label='Estoque atual' value=total icon='car' hint='Placas na carteira' tone='is-featured' %}
-      {% include 'dashboards/stat_card.html' with label='Estoque anterior' value=previous_stock icon='clock' hint='Base anterior do segmento' tone='' %}
-      {% include 'dashboards/stat_card.html' with label='Entradas' value=new icon='arrow-down' hint='Última base do segmento' tone='' %}
-      {% include 'dashboards/stat_card.html' with label='Saídas' value=finished icon='arrow-up' hint='Última base do segmento' tone='' %}
-      {% include 'dashboards/stat_card.html' with label='Variação' value=net icon='activity' hint='Entre as bases do segmento' tone='' %}
-      {% include 'dashboards/stat_card.html' with label='Prazo vencido' value=overdue icon='clock' hint='Previsão ultrapassada' tone='is-alert' %}
+      {% include 'dashboards/stat_card.html' with label='Placas anterior' value=previous_stock icon='clock' hint='' tone='' %}
+      {% include 'dashboards/stat_card.html' with label='Placas atual' value=total icon='car' hint='' tone='is-featured' %}
+      {% include 'dashboards/stat_card.html' with label='Entradas' value=new icon='arrow-down' hint='' tone='' %}
+      {% include 'dashboards/stat_card.html' with label='Saídas' value=finished icon='arrow-up' hint='' tone='' %}
+      {% include 'dashboards/stat_card.html' with label='Variação' value=net icon='activity' hint='' tone='' %}
+      {% include 'dashboards/stat_card.html' with label='Prazo vencido' value=overdue icon='clock' hint='' tone='is-alert' %}
     </div>
     <div class="insight-grid">
       <section class="card card-body" aria-labelledby="risk-title">
