@@ -6,7 +6,7 @@ O botão **OperaFrota** fica entre **Academy** e **Doar via Pix**, no computador
 
 O código recebido de `config`, `accounts`, `vehicles`, `tracking`, `dashboards`, `imports_app`, `audits`, `suppliers`, `templates`, `static` e `operations`, mais os arquivos Python da raiz, está integrado em `project/`.
 
-A pasta original `operations/` foi recebida e integrada: a Administração e as importações de rede/NPS agora são executadas com o código completo. O preparador validou a fonte completa e os testes não usam mais substitutos de módulos. O sistema ainda não foi implantado na Hostinger; até a ativação, a rota do Next.js informa que a instalação está em preparação.
+A pasta original `operations/` foi recebida e integrada: a Administração e as importações de rede/NPS são executadas com o código completo. O preparador validou a fonte completa e os testes não usam substitutos de módulos. A rotina de início habilita o encaminhamento para o Django após as verificações; antes da ativação, a rota do Next.js informa que a instalação está em preparação.
 
 O banco recebido referencia quatro arquivos de importação, mas nenhum arquivo de foto. A pasta `media/` não foi fornecida: para preservar também as planilhas originais, é necessário transferi-la para a área privada da VPS. As linhas e os resultados já gravados no SQLite são independentes desses arquivos.
 
@@ -39,6 +39,10 @@ O container roda sem root com uma cópia privada somente para leitura da fonte. 
 A importação de rede mantém a regra recebida de filtrar a divisional NDE e usar o primeiro técnico antes de `/`; responsáveis manuais não são sobrescritos. O responsável de referência do código recebido continua sendo usado quando o nome está vazio ou inválido. Para vincular a carteira, o nome precisa corresponder a um único usuário ativo que já tenha `view_episode`. Um nome escolhido no autocadastro, sem perfil autorizado, não assume uma carteira. Nomes ambíguos ficam sem vínculo para revisão administrativa.
 
 CNPJ numérico ou formatado mantém zeros iniciais; identificadores com mais de 14 dígitos não são truncados para outro fornecedor. NPS aceita somente notas inteiras de 0 a 10. Respostas repetidas conservam a chave de deduplicação do projeto original, e os totais mensais são recalculados por fornecedor. O painel mostra NPS dos fornecedores com episódios ativos no filtro atual; o histórico completo por fornecedor fica em Fornecedores.
+
+O filtro **Técnico**, entre região e fornecedor, está disponível no Painel do Gestor e no Monitoramento. Usa o responsável da oficina exibido nas tabelas: nome do usuário vinculado (ou seu usuário quando não há nome completo), nome importado quando não há vínculo e **Sem responsável** quando não há nome. As opções vêm somente da carteira autorizada. A seleção combina região, fornecedor, segmento e, no Monitoramento, placa/SS; a paginação e o CSV mantêm os mesmos filtros. Aplicar ou limpar os filtros do painel preserva a aba selecionada, incluindo Produtividade.
+
+Os históricos de entradas, saídas e estoque anterior são totais por segmento, sem atribuição por técnico, região ou fornecedor. Com esses filtros de carteira aplicados, os cartões históricos mostram `—` e orientam limpar os filtros para consultar o histórico do segmento. Estoque atual, produtividade, visitas e NPS seguem a carteira filtrada.
 
 As novas senhas usam PBKDF2; os formatos antigos PBKDF2/PBKDF2-SHA1/scrypt continuam verificáveis. Não há seed automático, criação de alunos/usuários fictícios ou redefinição automática de perfis existentes.
 
@@ -141,15 +145,17 @@ Os 32 testes de autenticação/preparação/e-mail usam banco descartável e e-m
 PYTHONPATH=integrations/operafrota DJANGO_SETTINGS_MODULE=integration_tests.settings .cache/operafrota/venv/bin/python -m django test integration_tests --noinput
 ```
 
-Os 34 testes funcionais usam todos os módulos reais recebidos. Cobrem as regressões fornecidas, GF/RAC, carteiras, alterações, exportações, fotos privadas, preservação do administrador e as novas importações de rede/NPS. Verificam colunas acentuadas, NDE, responsáveis manuais, duplicação, meses separados, notas inválidas, CNPJ numérico/formatado, rollback de falhas e acesso restrito ao administrador. Não existe substituto de `operations` nos caminhos desses testes.
+Os 42 testes funcionais usam todos os módulos reais recebidos. Cobrem as regressões fornecidas, GF/RAC, carteiras, alterações, exportações, fotos privadas, preservação do administrador e as novas importações de rede/NPS. Verificam colunas acentuadas, NDE, responsáveis manuais, duplicação, meses separados, notas inválidas, CNPJ numérico/formatado, rollback de falhas e acesso restrito ao administrador. Também cobrem o filtro de técnico nas duas telas, nomes importados, ausência de responsável, combinações de filtros, totais históricos, aba ativa, paginação, CSV e limites da carteira. Não existe substituto de `operations` nos caminhos desses testes.
 ```bash
 PYTHONPATH=integrations/operafrota/project:integrations/operafrota DJANGO_SETTINGS_MODULE=functional_tests.settings .cache/operafrota/venv/bin/python -m django test functional_tests --noinput
 ```
 
 Login, painel, histórico e fornecedores foram verificados por navegador com dados sintéticos. A Administração, o upload real de Excel e a visualização do NPS também passaram no computador e no celular; as telas de Administração e importação passaram na verificação automatizada WCAG A/AA usada nesses testes.
 
+O filtro de técnico no painel e no Monitoramento passou no computador, tablet e celular, incluindo filtros combinados, permanência na aba Produtividade, limpeza, ausência de resultados e CSV. Essas duas telas filtradas também passaram na verificação automatizada WCAG A/AA, sem erros de JavaScript ou transbordamento horizontal da página.
+
 A imagem de produção Docker foi construída e executada sem root, com a fonte completa somente para leitura e banco descartável. Passaram migrations, estáticos locais, rotas com `/operafrota`, cookies seguros, PBKDF2, login/logout/importações com CSRF, admin nativo, idempotência do NPS, saúde do banco e recusa de cadastro sem SMTP.
 
 Os testes de SMTP também cobrem caracteres especiais na senha, gravação atômica, backup privado, preservação dos dados existentes, configuração TLS/SSL e mensagens de erro sem credenciais. As conexões externas são simuladas nesses testes; a verificação da conta real é executada pelo comando na VPS.
 
-Os testes não enviam e-mails reais nem alteram o banco corporativo. A entrega SMTP, o acesso público com HTTPS e o funcionamento completo na VPS permanecem pendentes da instalação.
+Os testes não enviam e-mails reais nem alteram o banco corporativo. A entrega SMTP, o acesso público com HTTPS e o funcionamento na VPS devem ser conferidos no ambiente de destino após a instalação ou atualização.

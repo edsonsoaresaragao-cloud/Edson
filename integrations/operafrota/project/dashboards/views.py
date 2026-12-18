@@ -8,6 +8,7 @@ from tracking.monitoring import monitoring_state
 from vehicles.models import Supplier, Region
 from suppliers.models import NPSSnapshot, SupplierVisit
 from accounts.access import visible_episodes
+from vehicles.technicians import with_technician_names, technician_choices
 
 
 @login_required
@@ -15,16 +16,23 @@ from accounts.access import visible_episodes
 def dashboard(request):
     now = timezone.now()
     today = timezone.localdate()
-    active = (
+    active = with_technician_names(
         visible_episodes(request.user)
         .filter(closed_at__isnull=True, bi_present=True)
         .select_related("vehicle", "supplier", "supplier__owner", "region")
     )
+    technicians = technician_choices(active)
+    selected_technician = request.GET.get("tecnico", "").strip()
+    active_tab = request.GET.get("tab", "visao")
+    if active_tab not in {"visao", "prod", "nps"}:
+        active_tab = "visao"
     region_id = request.GET.get("regiao", "")
     supplier_q = request.GET.get("fornecedor", "").strip()
     segment = request.GET.get("segmento", "").upper()
     if region_id:
         active = active.filter(region_id=region_id)
+    if selected_technician:
+        active = active.filter(technician_name=selected_technician)
     if supplier_q:
         active = active.filter(
             Q(supplier__display_name__icontains=supplier_q)
@@ -45,12 +53,7 @@ def dashboard(request):
     )
     for episode in active.iterator():
         supplier = episode.supplier
-        if supplier and supplier.owner:
-            technician = supplier.owner.get_full_name() or supplier.owner.username
-        elif supplier and supplier.owner_source_name:
-            technician = supplier.owner_source_name
-        else:
-            technician = "Sem responsável"
+        technician = episode.technician_name
         item = techs[technician]
         item["portfolio"] += 1
         if supplier:
@@ -124,7 +127,7 @@ def dashboard(request):
 
     latest = latest_dates[0] if latest_dates else None
     prev = latest_dates[1] if len(latest_dates) > 1 else None
-    # Stock and severity respect the region/supplier filter; historical flows are segment-wide.
+    # Historical snapshots have segment totals, without technician/region attribution.
     nps_rows = list(
         NPSSnapshot.objects.filter(supplier_id__in=supplier_ids)
         .values(
@@ -137,21 +140,25 @@ def dashboard(request):
         .order_by("-responses", "supplier__display_name")[:500]
     )
     can_global = request.user.has_perm("tracking.view_all_episodes")
+    has_portfolio_filters = bool(region_id or supplier_q or selected_technician)
+    show_history = can_global and not has_portfolio_filters
     return render(
         request,
         "dashboards/dashboard.html",
         {
             "total": active.count(),
-            "new": snapshot_total(latest, "entries") if can_global and latest else None,
+            "new": (
+                snapshot_total(latest, "entries") if show_history and latest else None
+            ),
             "finished": (
-                snapshot_total(latest, "exits") if can_global and latest else None
+                snapshot_total(latest, "exits") if show_history and latest else None
             ),
             "previous_stock": (
-                snapshot_total(prev, "stock") if can_global and prev else None
+                snapshot_total(prev, "stock") if show_history and prev else None
             ),
             "net": (
                 snapshot_total(latest, "stock") - snapshot_total(prev, "stock")
-                if can_global and prev
+                if show_history and prev
                 else None
             ),
             "overdue": active.filter(expected_at__lt=now).count(),
@@ -173,5 +180,12 @@ def dashboard(request):
             "selected_region": region_id,
             "supplier_q": supplier_q,
             "selected_segment": segment,
+            "technicians": technicians,
+            "selected_technician": selected_technician,
+            "technician_unavailable": bool(
+                selected_technician and selected_technician not in technicians
+            ),
+            "active_tab": active_tab,
+            "history_filtered": can_global and has_portfolio_filters,
         },
     )

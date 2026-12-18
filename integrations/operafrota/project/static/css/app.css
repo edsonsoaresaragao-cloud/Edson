@@ -15,3 +15,12 @@
 .table-responsive:focus-visible{outline:3px solid var(--brand);outline-offset:2px}
 .card,.row>[class*="col-"],.page-head>div{min-width:0}
 .page-head h1,.card p,.card small{overflow-wrap:anywhere}
+.btn-outline-success{--bs-btn-color:var(--brand-dark);--bs-btn-border-color:var(--brand-dark)}
+
+.dashboard-filter-grid,.monitor-filter-grid{display:grid;gap:.5rem;align-items:center}
+.dashboard-filter-grid{grid-template-columns:repeat(3,minmax(0,1fr)) minmax(140px,.75fr) auto}
+.monitor-filter-grid{grid-template-columns:minmax(180px,1.2fr) minmax(140px,.8fr) minmax(150px,1fr) minmax(180px,1.2fr) minmax(130px,.8fr) auto}
+.dashboard-filter-grid>*,.monitor-filter-grid>*{min-width:0}
+.filter-actions{display:flex;flex-wrap:wrap;gap:.5rem}
+@media(max-width:1100px){.dashboard-filter-grid,.monitor-filter-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.dashboard-filter-grid,.monitor-filter-grid{grid-template-columns:minmax(0,1fr)}}
