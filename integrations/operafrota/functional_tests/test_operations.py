@@ -79,7 +79,7 @@ class OperationsTests(TestCase):
             rows,
         )
 
-    def test_only_confirmed_superusers_can_view_or_run_imports(self):
+    def test_non_admins_and_unconfirmed_users_cannot_view_or_run_imports(self):
         paths = [
             reverse("operations:admin_center"),
             reverse("operations:network_import"),

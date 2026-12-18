@@ -181,7 +181,7 @@ class UserManagementTests(TestCase):
         self.assertEqual(event.object_id, self.target.pk)
         self.assertEqual(event.before["username"], self.target.username)
 
-    def test_only_verified_superusers_can_reach_edit_or_delete(self):
+    def test_non_admins_and_unverified_users_cannot_reach_edit_or_delete(self):
         self.operator.is_staff = True
         self.operator.save()
         self.operator.user_permissions.set(Permission.objects.all())

@@ -4,10 +4,7 @@ from django.shortcuts import render, redirect, get_object_or_404
 from .forms import UploadForm
 from .models import ImportJob
 from .services import preview, confirm
-
-
-def admin_only(u):
-    return u.is_authenticated and u.is_superuser
+from accounts.roles import is_operafrota_admin as admin_only
 
 
 @user_passes_test(admin_only)

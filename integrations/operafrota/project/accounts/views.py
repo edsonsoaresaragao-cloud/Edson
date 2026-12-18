@@ -4,6 +4,7 @@ from django.contrib.auth.decorators import (
     permission_required,
 )
 from django.contrib.auth.models import User
+from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
 from django.db.models import Count, Q
 from django.db.models.deletion import ProtectedError
@@ -15,10 +16,12 @@ from audits.models import AuditEvent
 from corporate_access.models import CorporateIdentity, MailChallenge
 from .forms import UserCreateForm, UserEditForm
 from .user_management import deletion_block_reason, status_block_reason, user_snapshot
+from .roles import is_operafrota_admin as admin_only, active_administrators
 
 
-def admin_only(u):
-    return u.is_authenticated and u.is_superuser
+def protect_superuser(actor, target):
+    if target.is_superuser and not actor.is_superuser:
+        raise PermissionDenied("Esta conta é protegida. Use uma conta de superusuário.")
 
 
 @login_required
@@ -81,6 +84,7 @@ def user_create(request):
 @transaction.atomic
 def user_toggle(request, pk):
     u = get_object_or_404(User, pk=pk)
+    protect_superuser(request.user, u)
     if reason := status_block_reason(request.user, u, not u.is_active):
         messages.error(request, reason)
     elif not u.is_superuser:
@@ -98,12 +102,9 @@ def user_toggle(request, pk):
 def user_edit(request, pk):
     if request.method == "POST":
         # Serialize administrator status changes before locking the target row.
-        list(
-            User.objects.select_for_update()
-            .filter(is_superuser=True, is_active=True)
-            .order_by("pk")
-        )
+        list(active_administrators().select_for_update().order_by("pk"))
     user = get_object_or_404(User.objects.select_for_update(), pk=pk)
+    protect_superuser(request.user, user)
     before = user_snapshot(user)
     form = UserEditForm(
         request.POST if request.method == "POST" else None,
@@ -146,12 +147,9 @@ def user_edit(request, pk):
 @transaction.atomic
 def user_delete(request, pk):
     if request.method == "POST":
-        list(
-            User.objects.select_for_update()
-            .filter(is_superuser=True, is_active=True)
-            .order_by("pk")
-        )
+        list(active_administrators().select_for_update().order_by("pk"))
     user = get_object_or_404(User.objects.select_for_update(), pk=pk)
+    protect_superuser(request.user, user)
     blocked = deletion_block_reason(request.user, user)
     if request.method == "POST" and not blocked:
         try:

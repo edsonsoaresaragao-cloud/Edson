@@ -8,6 +8,7 @@ from django.contrib.auth.models import User, Group
 from corporate_access.identity import corporate_email
 from corporate_access.models import CorporateIdentity
 from .user_management import status_block_reason
+from .roles import ADMINISTRATOR_GROUP, active_administrators, is_operafrota_admin
 
 
 class FreeTextUsernameMixin:
@@ -131,3 +132,23 @@ class UserEditForm(FreeTextUsernameMixin, forms.ModelForm):
         if reason := status_block_reason(self.actor, self.instance, active):
             raise forms.ValidationError(reason)
         return active
+
+    def clean(self):
+        data = super().clean()
+        if (
+            not self.instance.is_superuser
+            and is_operafrota_admin(self.instance)
+            and "groups" in data
+            and not any(group.name == ADMINISTRATOR_GROUP for group in data["groups"])
+        ):
+            if self.actor.pk == self.instance.pk:
+                self.add_error(
+                    "groups",
+                    "Você não pode remover seu próprio perfil de administrador.",
+                )
+            elif not active_administrators().exclude(pk=self.instance.pk).exists():
+                self.add_error(
+                    "groups",
+                    "Não é possível remover o perfil do último administrador ativo.",
+                )
+        return data

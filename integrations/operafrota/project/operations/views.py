@@ -15,10 +15,7 @@ from openpyxl import load_workbook
 from suppliers.models import NPSResponse, NPSSnapshot
 from vehicles.models import Region, Supplier
 from .forms import WorkbookUploadForm
-
-
-def admin_only(user):
-    return user.is_authenticated and user.is_superuser
+from accounts.roles import is_operafrota_admin as admin_only
 
 
 def _workbook(uploaded_file):

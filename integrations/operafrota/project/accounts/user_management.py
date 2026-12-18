@@ -9,6 +9,7 @@ from imports_app.models import ImportJob
 from suppliers.models import SupplierVisit
 from tracking.models import Episode, Update, UpdatePhoto
 from vehicles.models import Supplier
+from .roles import active_administrators, is_operafrota_admin
 
 
 def status_block_reason(actor, user, active):
@@ -22,6 +23,11 @@ def status_block_reason(actor, user, active):
         and not User.objects.filter(is_superuser=True, is_active=True)
         .exclude(pk=user.pk)
         .exists()
+    ):
+        return "Não é possível desativar o último administrador ativo."
+    if (
+        is_operafrota_admin(user)
+        and not active_administrators().exclude(pk=user.pk).exists()
     ):
         return "Não é possível desativar o último administrador ativo."
     return ""
