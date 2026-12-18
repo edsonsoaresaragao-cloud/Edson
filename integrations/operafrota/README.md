@@ -21,6 +21,7 @@ O `.env`, o SQLite, as planilhas e os arquivos privados não são versionados. O
 - SMTP ausente ou indisponível não libera acesso. Não há aprovação automática, token impresso no console ou credencial padrão.
 - Usuários existentes mantêm IDs, senhas e permissões; também precisam confirmar o endereço Localiza da conta. Contas com outro domínio não entram nessa área.
 - Novas contas não recebem permissões para consultar carteiras nem privilégios administrativos. Um administrador existente deve atribuir o perfil apropriado.
+- O campo Usuário aceita espaços, acentos e pontuação, sem a antiga mensagem de caracteres restritos. Mantém unicidade e o limite de armazenamento de 150 caracteres. A criação e a edição pelo admin usam a mesma regra; o login continua por e-mail Localiza confirmado.
 - Sessão e CSRF têm nomes próprios, cookies seguros com escopo `/operafrota/`, sem compartilhar a sessão da Academy. Desativar a conta ou alterar seu e-mail invalida o acesso confirmado.
 - Login, cadastro, links e recuperação têm limites persistentes compartilhados pelos processos. A recuperação de uma conta confirmada redefine a senha por link de uso único e invalida sessões anteriores.
 - Respostas privadas não podem ser armazenadas em cache ou indexadas. Logs filtram links privados; Gunicorn não habilita access log com tokens na URL.
@@ -140,7 +141,7 @@ Os 32 testes de autenticação/preparação/e-mail usam banco descartável e e-m
 PYTHONPATH=integrations/operafrota DJANGO_SETTINGS_MODULE=integration_tests.settings .cache/operafrota/venv/bin/python -m django test integration_tests --noinput
 ```
 
-Os 30 testes funcionais usam todos os módulos reais recebidos. Cobrem as regressões fornecidas, GF/RAC, carteiras, alterações, exportações, fotos privadas, preservação do administrador e as novas importações de rede/NPS. Verificam colunas acentuadas, NDE, responsáveis manuais, duplicação, meses separados, notas inválidas, CNPJ numérico/formatado, rollback de falhas e acesso restrito ao administrador. Não existe substituto de `operations` nos caminhos desses testes.
+Os 34 testes funcionais usam todos os módulos reais recebidos. Cobrem as regressões fornecidas, GF/RAC, carteiras, alterações, exportações, fotos privadas, preservação do administrador e as novas importações de rede/NPS. Verificam colunas acentuadas, NDE, responsáveis manuais, duplicação, meses separados, notas inválidas, CNPJ numérico/formatado, rollback de falhas e acesso restrito ao administrador. Não existe substituto de `operations` nos caminhos desses testes.
 ```bash
 PYTHONPATH=integrations/operafrota/project:integrations/operafrota DJANGO_SETTINGS_MODULE=functional_tests.settings .cache/operafrota/venv/bin/python -m django test functional_tests --noinput
 ```
