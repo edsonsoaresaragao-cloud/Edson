@@ -1,0 +1,21 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="card"><div class="card-body">
+  <h1 class="h4">Excluir usuário</h1>
+  <dl>
+    <dt>Nome</dt><dd>{{ deleted_user.get_full_name|default:'-' }}</dd>
+    <dt>Usuário</dt><dd>{{ deleted_user.username }}</dd>
+    <dt>E-mail</dt><dd>{{ deleted_user.email }}</dd>
+  </dl>
+  {% if blocked %}
+  <div class="alert alert-warning" role="alert">{{ blocked }}</div>
+  <a class="btn btn-brand" href="{% url 'accounts:user_edit' deleted_user.pk %}">Editar usuário</a>
+  {% else %}
+  <p>Confirma a exclusão desta conta? Essa ação é permanente e remove o acesso ao OperaFrota.</p>
+  <form method="post">{% csrf_token %}<button class="btn btn-danger" type="submit">Confirmar exclusão</button>
+    <a class="btn btn-outline-secondary" href="{% url 'accounts:users' %}">Cancelar</a>
+  </form>
+  {% endif %}
+  {% if blocked %}<a class="btn btn-outline-secondary" href="{% url 'accounts:users' %}">Voltar aos usuários</a>{% endif %}
+</div></div>
+{% endblock %}

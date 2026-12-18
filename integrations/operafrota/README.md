@@ -22,6 +22,9 @@ O `.env`, o SQLite, as planilhas e os arquivos privados não são versionados. O
 - Usuários existentes mantêm IDs, senhas e permissões; também precisam confirmar o endereço Localiza da conta. Contas com outro domínio não entram nessa área.
 - Novas contas não recebem permissões para consultar carteiras nem privilégios administrativos. Um administrador existente deve atribuir o perfil apropriado.
 - O campo Usuário aceita espaços, acentos e pontuação, sem a antiga mensagem de caracteres restritos. Mantém unicidade e o limite de armazenamento de 150 caracteres. A criação e a edição pelo admin usam a mesma regra; o login continua por e-mail Localiza confirmado.
+- A lista de usuários oferece **Editar** e **Excluir** somente ao superusuário com e-mail confirmado. A edição permite alterar usuário, nome, sobrenome, e-mail, perfis e status, preservando a senha, permissões individuais e privilégios administrativos existentes. A unicidade dos nomes também considera maiúsculas/minúsculas acentuadas no SQLite.
+- Alterar o e-mail invalida a confirmação anterior e os links pendentes, exigindo uma nova confirmação no próximo acesso. Não há envio automático nem confirmação por decisão do administrador.
+- Excluir exige abrir a confirmação e enviar um POST com CSRF. A própria conta e o último administrador ativo são protegidos. Histórico, autoria e carteiras vinculadas, inclusive arquivadas, impedem a exclusão; desativar o acesso preserva esses registros. Edições, exclusões e mudanças de status ficam na auditoria, sem senhas.
 - Sessão e CSRF têm nomes próprios, cookies seguros com escopo `/operafrota/`, sem compartilhar a sessão da Academy. Desativar a conta ou alterar seu e-mail invalida o acesso confirmado.
 - Login, cadastro, links e recuperação têm limites persistentes compartilhados pelos processos. A recuperação de uma conta confirmada redefine a senha por link de uso único e invalida sessões anteriores.
 - Respostas privadas não podem ser armazenadas em cache ou indexadas. Logs filtram links privados; Gunicorn não habilita access log com tokens na URL.
@@ -145,7 +148,7 @@ Os 32 testes de autenticação/preparação/e-mail usam banco descartável e e-m
 PYTHONPATH=integrations/operafrota DJANGO_SETTINGS_MODULE=integration_tests.settings .cache/operafrota/venv/bin/python -m django test integration_tests --noinput
 ```
 
-Os 42 testes funcionais usam todos os módulos reais recebidos. Cobrem as regressões fornecidas, GF/RAC, carteiras, alterações, exportações, fotos privadas, preservação do administrador e as novas importações de rede/NPS. Verificam colunas acentuadas, NDE, responsáveis manuais, duplicação, meses separados, notas inválidas, CNPJ numérico/formatado, rollback de falhas e acesso restrito ao administrador. Também cobrem o filtro de técnico nas duas telas, nomes importados, ausência de responsável, combinações de filtros, totais históricos, aba ativa, paginação, CSV e limites da carteira. Não existe substituto de `operations` nos caminhos desses testes.
+Os 54 testes funcionais usam todos os módulos reais recebidos. Cobrem as regressões fornecidas, GF/RAC, carteiras, alterações, exportações, fotos privadas, preservação do administrador e as novas importações de rede/NPS. Verificam colunas acentuadas, NDE, responsáveis manuais, duplicação, meses separados, notas inválidas, CNPJ numérico/formatado, rollback de falhas e acesso restrito ao administrador. Também cobrem o filtro de técnico nas duas telas, nomes importados, ausência de responsável, combinações de filtros, totais históricos, aba ativa, paginação, CSV e limites da carteira. A gestão de usuários verifica edição, perfis múltiplos, nomes livres, preservação de senhas/privilégios, mudança de e-mail, revogação de confirmação, exclusão com CSRF, histórico arquivado, proteção administrativa e auditoria. Não existe substituto de `operations` nos caminhos desses testes.
 ```bash
 PYTHONPATH=integrations/operafrota/project:integrations/operafrota DJANGO_SETTINGS_MODULE=functional_tests.settings .cache/operafrota/venv/bin/python -m django test functional_tests --noinput
 ```
@@ -153,6 +156,8 @@ PYTHONPATH=integrations/operafrota/project:integrations/operafrota DJANGO_SETTIN
 Login, painel, histórico e fornecedores foram verificados por navegador com dados sintéticos. A Administração, o upload real de Excel e a visualização do NPS também passaram no computador e no celular; as telas de Administração e importação passaram na verificação automatizada WCAG A/AA usada nesses testes.
 
 O filtro de técnico no painel e no Monitoramento passou no computador, tablet e celular, incluindo filtros combinados, permanência na aba Produtividade, limpeza, ausência de resultados e CSV. Essas duas telas filtradas também passaram na verificação automatizada WCAG A/AA, sem erros de JavaScript ou transbordamento horizontal da página.
+
+A gestão de usuários passou no navegador no computador, tablet e celular: lista, edição, perfis, ativação/desativação, cancelamento e confirmação da exclusão e bloqueio por carteira vinculada. Lista, edição e confirmação também passaram na verificação automatizada WCAG A/AA, sem erros de JavaScript ou transbordamento horizontal da página. Foram usadas somente contas e dados sintéticos.
 
 A imagem de produção Docker foi construída e executada sem root, com a fonte completa somente para leitura e banco descartável. Passaram migrations, estáticos locais, rotas com `/operafrota`, cookies seguros, PBKDF2, login/logout/importações com CSRF, admin nativo, idempotência do NPS, saúde do banco e recusa de cadastro sem SMTP.
 

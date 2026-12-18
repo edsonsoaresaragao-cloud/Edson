@@ -6,6 +6,8 @@ from django.contrib.auth.forms import (
 )
 from django.contrib.auth.models import User, Group
 from corporate_access.identity import corporate_email
+from corporate_access.models import CorporateIdentity
+from .user_management import status_block_reason
 
 
 class FreeTextUsernameMixin:
@@ -25,10 +27,13 @@ class FreeTextUsernameMixin:
 
     def clean_username(self):
         username = self._meta.model.normalize_username(self.cleaned_data["username"])
-        if (
-            self._meta.model.objects.filter(username__iexact=username)
-            .exclude(pk=self.instance.pk)
-            .exists()
+        existing = self._meta.model.objects.exclude(pk=self.instance.pk).values_list(
+            "username", flat=True
+        )
+        # SQLite's iexact only folds ASCII; free-text names also contain accents.
+        if any(
+            self._meta.model.normalize_username(name).casefold() == username.casefold()
+            for name in existing.iterator()
         ):
             raise forms.ValidationError(
                 self.instance.unique_error_message(self._meta.model, ["username"])
@@ -78,3 +83,51 @@ class FreeTextAdminCreationForm(FreeTextUsernameMixin, AdminUserCreationForm):
 
 class FreeTextUserChangeForm(FreeTextUsernameMixin, UserChangeForm):
     pass
+
+
+class UserEditForm(FreeTextUsernameMixin, forms.ModelForm):
+    email = forms.EmailField(label="E-mail Localiza", required=True)
+    groups = forms.ModelMultipleChoiceField(
+        Group.objects.order_by("name"),
+        label="Perfis de acesso",
+        required=False,
+        widget=forms.CheckboxSelectMultiple,
+    )
+
+    class Meta:
+        model = User
+        fields = ["username", "first_name", "last_name", "email", "groups", "is_active"]
+        labels = {"first_name": "Nome", "last_name": "Sobrenome", "is_active": "Ativo"}
+        help_texts = {
+            "is_active": "Desmarque para bloquear o acesso sem excluir a conta."
+        }
+
+    def __init__(self, *args, actor, **kwargs):
+        self.actor = actor
+        super().__init__(*args, **kwargs)
+        for field in self.fields.values():
+            if not isinstance(field.widget, forms.CheckboxSelectMultiple):
+                field.widget.attrs["class"] = (
+                    "form-check-input"
+                    if isinstance(field.widget, forms.CheckboxInput)
+                    else "form-control"
+                )
+
+    def clean_email(self):
+        email = corporate_email(self.cleaned_data["email"])
+        if (
+            User.objects.filter(email__iexact=email)
+            .exclude(pk=self.instance.pk)
+            .exists()
+            or CorporateIdentity.objects.filter(email__iexact=email)
+            .exclude(user=self.instance)
+            .exists()
+        ):
+            raise forms.ValidationError("Este e-mail já está associado a uma conta.")
+        return email
+
+    def clean_is_active(self):
+        active = self.cleaned_data["is_active"]
+        if reason := status_block_reason(self.actor, self.instance, active):
+            raise forms.ValidationError(reason)
+        return active
