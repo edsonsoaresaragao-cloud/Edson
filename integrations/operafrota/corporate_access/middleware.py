@@ -43,6 +43,6 @@ class CorporateGateMiddleware:
         response["X-Content-Type-Options"] = "nosniff"
         if path.startswith("/acesso/"):
             response["Content-Security-Policy"] = (
-                "default-src 'self'; style-src 'self'; script-src 'none'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+                "default-src 'self'; style-src 'self'; script-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
             )
         return response

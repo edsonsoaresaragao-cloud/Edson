@@ -2,6 +2,14 @@
 
 O botão **OperaFrota** fica entre **Academy** e **Doar via Pix**, no computador e no celular. O endereço é `/operafrota/`. O Caddy encaminha esse caminho para o Django somente depois de a instalação passar nas verificações; o portal Next.js continua atendendo os demais caminhos.
 
+## Layout e temas
+
+O OperaFrota tem dois temas: **escuro**, com verde profundo e destaques em verde-lima, e **claro**, com superfícies claras e ações em verde. A assinatura tipográfica Localiza&Co acompanha a marca OperaFrota no cabeçalho. O botão de tema aparece tanto no acesso quanto nas telas da operação. A preferência usa somente a chave `operafrota-theme` no navegador, sem alterar o tema do portal; quando o armazenamento está indisponível, a alternância continua funcionando na página.
+
+A navegação destaca a seção atual. Filtros têm rótulos visíveis e mantêm os mesmos parâmetros, permissões e exportações. O painel reorganiza os indicadores existentes e mostra a distribuição da criticidade a partir dos valores reais da carteira. A cobertura de visitas usa os mesmos dados do painel anterior. Tabelas permitem rolagem no celular e foco pelo teclado. As funções de acesso, usuários, importações, acompanhamento, fornecedores e NPS permanecem as mesmas.
+
+Ícones, estilos e o script de tema são locais. O acesso permite scripts somente da própria origem pela CSP, sem scripts inline ou CDN. A mudança visual não altera as regras de confirmação de e-mail, sessão ou carteira. O novo layout fica restrito aos arquivos da integração OperaFrota.
+
 ## Situação dos arquivos
 
 O código recebido de `config`, `accounts`, `vehicles`, `tracking`, `dashboards`, `imports_app`, `audits`, `suppliers`, `templates`, `static` e `operations`, mais os arquivos Python da raiz, está integrado em `project/`.
@@ -158,6 +166,8 @@ Login, painel, histórico e fornecedores foram verificados por navegador com dad
 O filtro de técnico no painel e no Monitoramento passou no computador, tablet e celular, incluindo filtros combinados, permanência na aba Produtividade, limpeza, ausência de resultados e CSV. Essas duas telas filtradas também passaram na verificação automatizada WCAG A/AA, sem erros de JavaScript ou transbordamento horizontal da página.
 
 A gestão de usuários passou no navegador no computador, tablet e celular: lista, edição, perfis, ativação/desativação, cancelamento e confirmação da exclusão e bloqueio por carteira vinculada. Lista, edição e confirmação também passaram na verificação automatizada WCAG A/AA, sem erros de JavaScript ou transbordamento horizontal da página. Foram usadas somente contas e dados sintéticos.
+
+O novo layout passou em 13 telas nos temas claro e escuro, no computador, tablet e celular, incluindo login, preferência persistida, abas, filtros e CSV. A verificação automatizada WCAG A/AA não apontou violações nas telas verificadas; também foram conferidos largura da página, erros de JavaScript e funcionamento sem armazenamento do navegador. Os 54 testes funcionais e os 32 de acesso/preparação/e-mail passaram após a troca do layout.
 
 A imagem de produção Docker foi construída e executada sem root, com a fonte completa somente para leitura e banco descartável. Passaram migrations, estáticos locais, rotas com `/operafrota`, cookies seguros, PBKDF2, login/logout/importações com CSRF, admin nativo, idempotência do NPS, saúde do banco e recusa de cadastro sem SMTP.
 

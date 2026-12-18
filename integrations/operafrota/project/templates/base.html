@@ -1,1 +1,45 @@
-{% load static %}<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#007e40"><link rel="manifest" href="{% static 'manifest.json' %}"><link href="{% static 'vendor/bootstrap/bootstrap.min.css' %}" rel="stylesheet"><link rel="stylesheet" href="{% static 'css/app.css' %}"><title>{% block title %}OperaFrota | Operações{% endblock %}</title></head><body><nav class="navbar navbar-expand-lg navbar-dark bg-primary sticky-top"><div class="container-fluid"><a class="navbar-brand fw-bold" href="{% url 'dashboard' %}">OperaFrota</a><button class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#nav" aria-label="Abrir menu" aria-controls="nav" aria-expanded="false"><span class="navbar-toggler-icon"></span></button><div id="nav" class="collapse navbar-collapse"><div class="navbar-nav"><a class="nav-link" href="{% url 'dashboard' %}">Painel do Gestor</a><a class="nav-link" href="{% url 'vehicles:list' %}">Monitoramento</a><a class="nav-link" href="{% url 'suppliers:list' %}">Fornecedores</a>{% if user.is_superuser %}<a class="nav-link" href="{% url 'operations:admin_center' %}">Administração</a>{% endif %}</div><div class="ms-auto navbar-nav"><span class="navbar-text me-3">{{ user.get_full_name|default:user.username }}</span><form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="btn btn-outline-light btn-sm">Sair</button></form></div></div></div></nav><main class="container-fluid py-3">{% for message in messages %}<div class="alert alert-{{ message.tags|default:'info' }}">{{ message }}</div>{% endfor %}{% block content %}{% endblock %}</main><script src="{% static 'vendor/bootstrap/bootstrap.bundle.min.js' %}"></script><script src="{% static 'vendor/chart/chart.umd.min.js' %}"></script>{% block scripts %}{% endblock %}</body></html>
+{% load static %}
+<!doctype html>
+<html lang="pt-BR" data-theme="dark" data-bs-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#006332">
+  <link rel="manifest" href="{% static 'manifest.json' %}">
+  <script src="{% static 'corporate_access/theme.js' %}"></script>
+  <link href="{% static 'vendor/bootstrap/bootstrap.min.css' %}" rel="stylesheet">
+  <link rel="stylesheet" href="{% static 'corporate_access/theme.css' %}">
+  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+  <title>{% block title %}OperaFrota | Operações{% endblock %}</title>
+</head>
+<body>
+<a class="skip-link" href="#conteudo">Ir para o conteúdo</a>
+<header class="workspace-header">
+  <div class="workspace-top">
+    {% url 'dashboard' as brand_url %}
+    {% include 'corporate_access/components/brand.html' %}
+    <div class="workspace-tools">
+      {% include 'corporate_access/components/theme_toggle.html' %}
+      <span class="workspace-user">{% include 'corporate_access/components/icon.html' with name='user' %}<span>{{ user.get_full_name|default:user.username }}</span></span>
+      <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="logout-button" type="submit" aria-label="Sair">{% include 'corporate_access/components/icon.html' with name='logout' %}<span>Sair</span></button></form>
+    </div>
+  </div>
+  {% with current=request.resolver_match %}
+  <nav class="workspace-nav" aria-label="Navegação principal">
+    <a class="workspace-nav-link{% if current.url_name == 'dashboard' %} is-active{% endif %}" {% if current.url_name == 'dashboard' %}aria-current="page"{% endif %} href="{% url 'dashboard' %}">{% include 'corporate_access/components/icon.html' with name='grid' %}<span>Painel do Gestor</span></a>
+    <a class="workspace-nav-link{% if current.namespace == 'vehicles' or current.namespace == 'tracking' %} is-active{% endif %}" {% if current.namespace == 'vehicles' or current.namespace == 'tracking' %}aria-current="page"{% endif %} href="{% url 'vehicles:list' %}">{% include 'corporate_access/components/icon.html' with name='car' %}<span>Monitoramento</span></a>
+    <a class="workspace-nav-link{% if current.namespace == 'suppliers' %} is-active{% endif %}" {% if current.namespace == 'suppliers' %}aria-current="page"{% endif %} href="{% url 'suppliers:list' %}">{% include 'corporate_access/components/icon.html' with name='building' %}<span>Fornecedores</span></a>
+    {% if user.is_superuser %}<a class="workspace-nav-link{% if current.namespace == 'operations' or current.namespace == 'accounts' or current.namespace == 'imports_app' %} is-active{% endif %}" {% if current.namespace == 'operations' or current.namespace == 'accounts' or current.namespace == 'imports_app' %}aria-current="page"{% endif %} href="{% url 'operations:admin_center' %}">{% include 'corporate_access/components/icon.html' with name='settings' %}<span>Administração</span></a>{% endif %}
+  </nav>
+  {% endwith %}
+</header>
+<main class="app-main" id="conteudo" tabindex="-1">
+  {% for message in messages %}<div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags|default:'info' }}{% endif %}" role="status">{{ message }}</div>{% endfor %}
+  {% block content %}{% endblock %}
+</main>
+<footer class="workspace-footer"><span><strong>OperaFrota</strong> · Gestão de frota</span><span>{% include 'corporate_access/components/icon.html' with name='lock' %} Acesso restrito</span></footer>
+<script src="{% static 'vendor/bootstrap/bootstrap.bundle.min.js' %}"></script>
+<script src="{% static 'vendor/chart/chart.umd.min.js' %}"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

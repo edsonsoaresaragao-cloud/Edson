@@ -1,0 +1,4 @@
+<article class="card stat-card {{ tone }}">
+  <div class="stat-top"><small>{{ label }}</small>{% include 'corporate_access/components/icon.html' with name=icon %}</div>
+  <b>{{ value|default_if_none:'—' }}</b><span>{{ hint }}</span>
+</article>

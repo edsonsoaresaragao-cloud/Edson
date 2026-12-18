@@ -1,15 +1,81 @@
-{% extends 'base.html' %}{% load nps_display static %}{% block content %}<div class="page-head"><div><h1>Painel do Gestor</h1><p class="text-muted">OperaFrota · improdutividade, produtividade, visitas e NPS</p></div></div><form class="card card-body mb-3" id="dashboard-filters">
-<input type="hidden" name="tab" id="dashboard-tab" value="{{ active_tab }}">
-<div class="dashboard-filter-grid">
-<select class="form-select" name="regiao" aria-label="Região"><option value="">Todas as regiões</option>{% for r in regions %}<option value="{{ r.pk }}" {% if selected_region == r.pk|stringformat:'s' %}selected{% endif %}>{{ r }}</option>{% endfor %}</select>
-<select class="form-select" name="tecnico" aria-label="Técnico">
-<option value="">Todos os técnicos</option>
-{% if technician_unavailable %}<option value="{{ selected_technician }}" selected>Técnico indisponível</option>{% endif %}
-{% for technician in technicians %}<option value="{{ technician }}" {% if selected_technician == technician %}selected{% endif %}>{{ technician }}</option>{% endfor %}
-</select>
-<input class="form-control" name="fornecedor" aria-label="Fornecedor ou CNPJ" value="{{ supplier_q }}" placeholder="Fornecedor ou CNPJ">
-<select name="segmento" class="form-select" aria-label="Segmento"><option value="">Todos os segmentos</option><option value="GF" {% if selected_segment == "GF" %}selected{% endif %}>GF</option><option value="RAC" {% if selected_segment == "RAC" %}selected{% endif %}>RAC</option><option value="MEOO" {% if selected_segment == "MEOO" %}selected{% endif %}>MEOO</option></select>
-<div class="filter-actions"><button class="btn btn-brand">Aplicar filtros</button><a class="btn btn-outline-secondary" href="{% url 'dashboard' %}?tab={{ active_tab }}">Limpar</a></div>
-</div></form><ul class="nav nav-pills mb-3" role="tablist"><li class="nav-item"><button class="nav-link{% if active_tab == 'visao' %} active{% endif %}" data-bs-toggle="pill" data-bs-target="#visao" id="tab-visao" role="tab" aria-controls="visao" aria-selected="{% if active_tab == 'visao' %}true{% else %}false{% endif %}">Visão Geral</button></li><li class="nav-item"><button class="nav-link{% if active_tab == 'prod' %} active{% endif %}" data-bs-toggle="pill" data-bs-target="#prod" id="tab-prod" role="tab" aria-controls="prod" aria-selected="{% if active_tab == 'prod' %}true{% else %}false{% endif %}">Produtividade</button></li><li class="nav-item"><button class="nav-link{% if active_tab == 'nps' %} active{% endif %}" data-bs-toggle="pill" data-bs-target="#nps" id="tab-nps" role="tab" aria-controls="nps" aria-selected="{% if active_tab == 'nps' %}true{% else %}false{% endif %}">NPS / Fornecedores</button></li></ul><div class="tab-content"><div id="visao" role="tabpanel" aria-labelledby="tab-visao" class="tab-pane{% if active_tab == 'visao' %} show active{% endif %}">{% if history_filtered %}<p class="small text-muted">Limpe os filtros de região, técnico e fornecedor para consultar o histórico de entradas, saídas e estoque do segmento.</p>{% endif %}<div class="row g-3">{% for label,value in cards %}{% endfor %}<div class="col-6 col-lg-2"><div class="card card-body kpi"><small>Estoque anterior</small><b class="fs-3">{{ previous_stock|default_if_none:"—" }}</b></div></div><div class="col-6 col-lg-2"><div class="card card-body kpi"><small>Estoque atual</small><b class="fs-3">{{ total }}</b></div></div><div class="col-6 col-lg-2"><div class="card card-body kpi"><small>Entradas</small><b class="fs-3">{{ new|default_if_none:"—" }}</b></div></div><div class="col-6 col-lg-2"><div class="card card-body kpi"><small>Saídas</small><b class="fs-3">{{ finished|default_if_none:"—" }}</b></div></div><div class="col-6 col-lg-2"><div class="card card-body kpi"><small>Variação</small><b class="fs-3">{{ net|default_if_none:"—" }}</b></div></div><div class="col-6 col-lg-2"><div class="card card-body kpi"><small>Prazo vencido</small><b class="fs-3">{{ overdue }}</b></div></div></div><div class="row g-3 mt-1"><div class="col-6 col-md-3"><div class="card card-body"><small>Baixa · &lt;20 dias</small><b class="fs-3 text-success">{{ baixa }}</b></div></div><div class="col-6 col-md-3"><div class="card card-body"><small>Média: 20 a 29 dias</small><b class="fs-3 text-warning">{{ media }}</b></div></div><div class="col-6 col-md-3"><div class="card card-body"><small>Alta: 30 a 59 dias</small><b class="fs-3 text-orange">{{ alta }}</b></div></div><div class="col-6 col-md-3"><div class="card card-body"><small>Grave: 60 dias ou mais</small><b class="fs-3 text-danger">{{ grave }}</b></div></div></div></div><div id="prod" role="tabpanel" aria-labelledby="tab-prod" class="tab-pane{% if active_tab == 'prod' %} show active{% endif %}"><div class="card"><div class="card-body"><h2 class="h5">Produtividade dos técnicos</h2><div class="table-responsive" tabindex="0" role="region" aria-label="Produtividade dos técnicos"><table class="table"><tr><th>Técnico</th><th>Carteira</th><th>Placas atualizadas hoje</th><th>Pendentes</th><th>No prazo</th><th>Prazo vencido</th><th>Não monitorado</th><th>% atuação no prazo</th><th>Visitas 30 dias</th></tr>{% for o in by_owner %}<tr><td>{{ o.name }}</td><td>{{ o.portfolio }}</td><td>{{ o.updated }}</td><td>{{ o.pending }}</td><td>{{ o.on_time }}</td><td>{{ o.overdue_monitoring }}</td><td>{{ o.unmonitored }}</td><td><strong>{{ o.on_time_pct }}%</strong></td><td>{{ o.visits_30 }}</td></tr>{% empty %}<tr><td colspan="9">Nenhum técnico encontrado para os filtros selecionados.</td></tr>{% endfor %}</table></div></div></div></div><div id="nps" role="tabpanel" aria-labelledby="tab-nps" class="tab-pane{% if active_tab == 'nps' %} show active{% endif %}"><div class="row g-3 mb-3"><div class="col-md-4"><div class="card card-body kpi"><small>Oficinas visitadas · {{ visit_days }} dias</small><b class="fs-3">{{ visited }}</b></div></div><div class="col-md-4"><div class="card card-body"><small>Pendentes de visita</small><b class="fs-3 text-danger">{{ pending_visits }}</b></div></div><div class="col-md-4"><div class="card card-body"><small>Cobertura de visita</small><b class="fs-3">{{ coverage }}%</b></div></div></div><div class="card table-responsive" tabindex="0" role="region" aria-label="NPS por fornecedor"><table class="table mb-0"><tr><th>Fornecedor</th><th>Distrito</th><th>NPS</th><th>Respostas</th><th>Período</th></tr>{% for x in nps_rows %}<tr><td>{{ x.supplier__display_name }}</td><td>{{ x.supplier__region__code }}</td><td>{{ x.nps|nps_br }}</td><td>{{ x.responses }}</td><td>{{ x.reference_period }}</td></tr>{% empty %}<tr><td colspan="5">Base de NPS ainda não carregada.</td></tr>{% endfor %}</table></div></div></div>{% endblock %}
-
+{% extends 'base.html' %}{% load nps_display static l10n %}
+{% block content %}
+<div class="page-head">
+  <div><p class="eyebrow">OPERAÇÃO / VISÃO CONSOLIDADA</p><h1>Painel do Gestor</h1><p class="text-muted">Sua carteira, seus indicadores e as prioridades da operação.</p></div>
+  <span class="page-context">{% include 'corporate_access/components/icon.html' with name='shield' %} Carteira autorizada</span>
+</div>
+<form class="card filter-panel" id="dashboard-filters">
+  <input type="hidden" name="tab" id="dashboard-tab" value="{{ active_tab }}">
+  <div class="filter-title">{% include 'corporate_access/components/icon.html' with name='filter' %} Filtrar a operação</div>
+  <div class="dashboard-filter-grid">
+    <div class="filter-field"><label for="dashboard-region">Região</label><select class="form-select" id="dashboard-region" name="regiao" aria-label="Região"><option value="">Todas as regiões</option>{% for r in regions %}<option value="{{ r.pk }}" {% if selected_region == r.pk|stringformat:'s' %}selected{% endif %}>{{ r }}</option>{% endfor %}</select></div>
+    <div class="filter-field"><label for="dashboard-technician">Técnico</label><select class="form-select" id="dashboard-technician" name="tecnico" aria-label="Técnico">
+      <option value="">Todos os técnicos</option>{% if technician_unavailable %}<option value="{{ selected_technician }}" selected>Técnico indisponível</option>{% endif %}
+      {% for technician in technicians %}<option value="{{ technician }}" {% if selected_technician == technician %}selected{% endif %}>{{ technician }}</option>{% endfor %}
+    </select></div>
+    <div class="filter-field"><label for="dashboard-supplier">Fornecedor</label><input class="form-control" id="dashboard-supplier" name="fornecedor" aria-label="Fornecedor ou CNPJ" value="{{ supplier_q }}" placeholder="Fornecedor ou CNPJ"></div>
+    <div class="filter-field"><label for="dashboard-segment">Segmento</label><select name="segmento" id="dashboard-segment" class="form-select" aria-label="Segmento"><option value="">Todos os segmentos</option><option value="GF" {% if selected_segment == "GF" %}selected{% endif %}>GF</option><option value="RAC" {% if selected_segment == "RAC" %}selected{% endif %}>RAC</option><option value="MEOO" {% if selected_segment == "MEOO" %}selected{% endif %}>MEOO</option></select></div>
+    <div class="filter-actions"><button class="btn btn-brand">Aplicar filtros</button><a class="btn btn-outline-secondary" href="{% url 'dashboard' %}?tab={{ active_tab }}">Limpar</a></div>
+  </div>
+</form>
+<ul class="nav nav-pills mb-3" role="tablist" aria-label="Indicadores do painel">
+  <li class="nav-item"><button class="nav-link{% if active_tab == 'visao' %} active{% endif %}" data-bs-toggle="pill" data-bs-target="#visao" id="tab-visao" role="tab" aria-controls="visao" aria-selected="{% if active_tab == 'visao' %}true{% else %}false{% endif %}">Visão Geral</button></li>
+  <li class="nav-item"><button class="nav-link{% if active_tab == 'prod' %} active{% endif %}" data-bs-toggle="pill" data-bs-target="#prod" id="tab-prod" role="tab" aria-controls="prod" aria-selected="{% if active_tab == 'prod' %}true{% else %}false{% endif %}">Produtividade</button></li>
+  <li class="nav-item"><button class="nav-link{% if active_tab == 'nps' %} active{% endif %}" data-bs-toggle="pill" data-bs-target="#nps" id="tab-nps" role="tab" aria-controls="nps" aria-selected="{% if active_tab == 'nps' %}true{% else %}false{% endif %}">NPS / Fornecedores</button></li>
+</ul>
+<div class="tab-content">
+  <div id="visao" role="tabpanel" aria-labelledby="tab-visao" class="tab-pane{% if active_tab == 'visao' %} show active{% endif %}">
+    {% if history_filtered %}<p class="small text-muted">Limpe os filtros de região, técnico e fornecedor para consultar o histórico de entradas, saídas e estoque do segmento.</p>{% endif %}
+    <div class="stat-grid">
+      {% include 'dashboards/stat_card.html' with label='Estoque atual' value=total icon='car' hint='Placas na carteira' tone='is-featured' %}
+      {% include 'dashboards/stat_card.html' with label='Estoque anterior' value=previous_stock icon='clock' hint='Base anterior do segmento' tone='' %}
+      {% include 'dashboards/stat_card.html' with label='Entradas' value=new icon='arrow-down' hint='Última base do segmento' tone='' %}
+      {% include 'dashboards/stat_card.html' with label='Saídas' value=finished icon='arrow-up' hint='Última base do segmento' tone='' %}
+      {% include 'dashboards/stat_card.html' with label='Variação' value=net icon='activity' hint='Entre as bases do segmento' tone='' %}
+      {% include 'dashboards/stat_card.html' with label='Prazo vencido' value=overdue icon='clock' hint='Previsão ultrapassada' tone='is-alert' %}
+    </div>
+    <div class="insight-grid">
+      <section class="card card-body" aria-labelledby="risk-title">
+        <div class="section-heading">{% include 'corporate_access/components/icon.html' with name='activity' %}<h2 id="risk-title">Criticidade da carteira</h2></div>
+        <p class="section-description">Distribuição por tempo parado no BI, conforme os filtros selecionados.</p>
+        <div class="risk-grid">
+          <div class="risk-tile"><small class="text-success"><i class="status-dot" aria-hidden="true"></i>Baixa</small><b class="text-success">{{ baixa }}</b><span>Menos de 20 dias</span></div>
+          <div class="risk-tile"><small class="text-warning"><i class="status-dot" aria-hidden="true"></i>Média</small><b class="text-warning">{{ media }}</b><span>20 a 29 dias</span></div>
+          <div class="risk-tile"><small class="text-orange"><i class="status-dot" aria-hidden="true"></i>Alta</small><b class="text-orange">{{ alta }}</b><span>30 a 59 dias</span></div>
+          <div class="risk-tile"><small class="text-danger"><i class="status-dot" aria-hidden="true"></i>Grave</small><b class="text-danger">{{ grave }}</b><span>60 dias ou mais</span></div>
+        </div>
+        <div class="distribution" data-distribution aria-hidden="true"><span class="text-success" data-count="{{ baixa|unlocalize }}"></span><span class="text-warning" data-count="{{ media|unlocalize }}"></span><span class="text-orange" data-count="{{ alta|unlocalize }}"></span><span class="text-danger" data-count="{{ grave|unlocalize }}"></span></div>
+      </section>
+      <section class="card card-body" aria-labelledby="visits-title">
+        <div class="section-heading">{% include 'corporate_access/components/icon.html' with name='map' %}<h2 id="visits-title">Visitas à rede</h2></div>
+        <p class="section-description">Cobertura dos fornecedores da carteira nos últimos {{ visit_days }} dias.</p>
+        <div class="visit-summary"><b>{{ coverage }}%</b><span>Cobertura de visita</span></div>
+        <div class="visit-detail"><span>Oficinas visitadas</span><strong>{{ visited }}</strong></div>
+        <div class="visit-detail"><span>Pendentes de visita</span><strong>{{ pending_visits }}</strong></div>
+      </section>
+    </div>
+  </div>
+  <div id="prod" role="tabpanel" aria-labelledby="tab-prod" class="tab-pane{% if active_tab == 'prod' %} show active{% endif %}">
+    <section class="card">
+      <div class="panel-heading"><div><h2>Produtividade dos técnicos</h2><p>Carteira, prazos e atualizações no filtro atual.</p></div></div>
+      <div class="table-responsive" tabindex="0" role="region" aria-label="Produtividade dos técnicos">
+        <table class="table"><thead><tr><th scope="col">Técnico</th><th scope="col">Carteira</th><th scope="col">Placas atualizadas hoje</th><th scope="col">Pendentes</th><th scope="col">No prazo</th><th scope="col">Prazo vencido</th><th scope="col">Não monitorado</th><th scope="col">% atuação no prazo</th><th scope="col">Visitas 30 dias</th></tr></thead>
+          <tbody>{% for o in by_owner %}<tr><td>{{ o.name }}</td><td>{{ o.portfolio }}</td><td>{{ o.updated }}</td><td>{{ o.pending }}</td><td>{{ o.on_time }}</td><td>{{ o.overdue_monitoring }}</td><td>{{ o.unmonitored }}</td><td><strong>{{ o.on_time_pct }}%</strong></td><td>{{ o.visits_30 }}</td></tr>{% empty %}<tr><td class="table-empty" colspan="9">Nenhum técnico encontrado para os filtros selecionados.</td></tr>{% endfor %}</tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+  <div id="nps" role="tabpanel" aria-labelledby="tab-nps" class="tab-pane{% if active_tab == 'nps' %} show active{% endif %}">
+    <div class="summary-grid">
+      {% include 'dashboards/stat_card.html' with label='Oficinas visitadas' value=visited icon='map' hint='Últimos 30 dias' tone='is-featured' %}
+      {% include 'dashboards/stat_card.html' with label='Pendentes de visita' value=pending_visits icon='clock' hint='Na carteira filtrada' tone='' %}
+      <article class="card stat-card"><div class="stat-top"><small>Cobertura de visita</small>{% include 'corporate_access/components/icon.html' with name='activity' %}</div><b>{{ coverage }}%</b><span>Fornecedores visitados na carteira</span></article>
+    </div>
+    <section class="card">
+      <div class="panel-heading"><div><h2>NPS por fornecedor</h2><p>Resultados e volume de respostas da rede selecionada.</p></div></div>
+      <div class="table-responsive" tabindex="0" role="region" aria-label="NPS por fornecedor"><table class="table mb-0"><thead><tr><th scope="col">Fornecedor</th><th scope="col">Distrito</th><th scope="col">NPS</th><th scope="col">Respostas</th><th scope="col">Período</th></tr></thead><tbody>{% for x in nps_rows %}<tr><td>{{ x.supplier__display_name }}</td><td>{{ x.supplier__region__code }}</td><td>{{ x.nps|nps_br }}</td><td>{{ x.responses }}</td><td>{{ x.reference_period }}</td></tr>{% empty %}<tr><td class="table-empty" colspan="5">Base de NPS ainda não carregada.</td></tr>{% endfor %}</tbody></table></div>
+    </section>
+  </div>
+</div>
+{% endblock %}
 {% block scripts %}<script defer src="{% static 'js/dashboard-filters.js' %}"></script>{% endblock %}
