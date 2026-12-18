@@ -1,20 +1,24 @@
-{% extends 'base.html' %}
+{% extends 'base.html' %}{% load static %}
 {% block content %}
 <div class="page-head">
   <div><p class="eyebrow">OPERAÇÃO / ACOMPANHAMENTO</p><h1>Monitoramento</h1><p class="text-muted">Acompanhamento das placas improdutivas.</p></div>
   <div><a class="btn btn-outline-success" href="{% url 'vehicles:export_csv' %}?{{ request.GET.urlencode }}">CSV</a><a class="btn btn-brand" href="{% url 'tracking:create' %}">+ Novo acompanhamento</a></div>
 </div>
-<form class="card filter-panel">
-  <div class="filter-title">{% include 'corporate_access/components/icon.html' with name='filter' %} Encontrar acompanhamentos</div>
+<form class="card filter-panel" data-operation-filters>
+  {% if request.GET.finalizada == "1" %}<input type="hidden" name="finalizada" value="1">{% endif %}<div class="filter-title">{% include 'corporate_access/components/icon.html' with name='filter' %} Encontrar acompanhamentos</div>
   <div class="monitor-filter-grid">
     <div class="filter-field"><label for="monitor-search">Placa / SS</label><input class="form-control" id="monitor-search" name="q" aria-label="Pesquisar placa ou SS" value="{{ request.GET.q }}" placeholder="Pesquisar placa ou SS"></div>
-    <div class="filter-field"><label for="monitor-region">Região</label><select class="form-select" id="monitor-region" name="regiao" aria-label="Região"><option value="">Todas as regiões</option>{% for x in regions %}<option value="{{ x.pk }}" {% if request.GET.regiao == x.pk|stringformat:'s' %}selected{% endif %}>{{ x }}</option>{% endfor %}</select></div>
-    <div class="filter-field"><label for="monitor-technician">Técnico</label><select class="form-select" id="monitor-technician" name="tecnico" aria-label="Técnico"><option value="">Todos os técnicos</option>{% if technician_unavailable %}<option value="{{ selected_technician }}" selected>Técnico indisponível</option>{% endif %}{% for technician in technicians %}<option value="{{ technician }}" {% if selected_technician == technician %}selected{% endif %}>{{ technician }}</option>{% endfor %}</select></div>
-    <div class="filter-field"><label for="monitor-supplier">Fornecedor</label><input class="form-control" id="monitor-supplier" name="fornecedor" aria-label="Fornecedor ou CNPJ" value="{{ request.GET.fornecedor }}" placeholder="Fornecedor ou CNPJ"></div>
-    <div class="filter-field"><label for="monitor-segment">Segmento</label><select class="form-select" id="monitor-segment" name="segmento" aria-label="Segmento"><option value="">Todos os segmentos</option><option value="GF" {% if request.GET.segmento == "GF" %}selected{% endif %}>GF</option><option value="RAC" {% if request.GET.segmento == "RAC" %}selected{% endif %}>RAC</option><option value="MEOO" {% if request.GET.segmento == "MEOO" %}selected{% endif %}>MEOO</option></select></div>
+    <div class="filter-field"><label for="monitor-region">Região</label><select class="form-select" id="monitor-region" name="regiao" data-filter-field="regiao" aria-label="Região"><option value="">Todas as regiões</option>{% if region_unavailable %}<option value="{{ selected_region }}" selected>Região indisponível</option>{% endif %}{% for r in regions %}<option value="{{ r.value }}" {% if selected_region == r.value %}selected{% endif %}>{{ r.text }}</option>{% endfor %}</select></div>
+    <div class="filter-field"><label for="monitor-technician">Técnico</label><select class="form-select" id="monitor-technician" name="tecnico" data-filter-field="tecnico" aria-label="Técnico"><option value="">Todos os técnicos</option>{% if technician_unavailable %}<option value="{{ selected_technician }}" selected>Técnico indisponível</option>{% endif %}{% for technician in technicians %}<option value="{{ technician }}" {% if selected_technician == technician %}selected{% endif %}>{{ technician }}</option>{% endfor %}</select></div>
+    <div class="filter-field"><label for="monitor-supplier">Fornecedor</label><input class="form-control" id="monitor-supplier" name="fornecedor" data-filter-field="fornecedor" aria-label="Fornecedor ou CNPJ" value="{{ supplier_q }}" placeholder="Fornecedor ou CNPJ"></div>
+    <div class="filter-field"><label for="monitor-segment">Segmento</label><select class="form-select" id="monitor-segment" name="segmento" data-filter-field="segmento" aria-label="Segmento"><option value="">Todos os segmentos</option>{% if segment_unavailable %}<option value="{{ selected_segment }}" selected>Segmento indisponível</option>{% endif %}{% for segment in segments %}<option value="{{ segment.value }}" {% if selected_segment == segment.value %}selected{% endif %}>{{ segment.text }}</option>{% endfor %}</select></div>
     <div class="filter-actions"><button class="btn btn-brand">Filtrar</button><a class="btn btn-outline-secondary" href="{% url 'vehicles:list' %}">Limpar</a></div>
   </div>
+<p class="filter-guidance">Região → Técnico → Fornecedor. O segmento restringe todas as listas.</p>
+  <p class="filter-sync-status" data-filter-status role="status" aria-live="polite"></p>
 </form>
+{{ filter_data|json_script:"operation-filter-data" }}
+
 <div class="table-responsive card" tabindex="0" role="region" aria-label="Lista de acompanhamentos"><table class="table align-middle mb-0">
   <thead><tr><th scope="col">Criticidade</th><th scope="col">Placa / SS</th><th scope="col">Dias BI</th><th scope="col">Situação</th><th scope="col">Responsável da oficina</th><th scope="col">Fornecedor</th><th scope="col">Última atualização</th><th scope="col">Previsão</th></tr></thead>
   <tbody>{% for e in page %}<tr>
@@ -25,3 +29,7 @@
 </table></div>
 <nav class="pagination-bar" aria-label="Paginação dos acompanhamentos">{% if page.has_previous %}<a href="?{{ request.GET.urlencode }}&page={{ page.previous_page_number }}">Anterior</a>{% endif %}<span>Página {{ page.number }} de {{ page.paginator.num_pages }}</span>{% if page.has_next %}<a href="?{{ request.GET.urlencode }}&page={{ page.next_page_number }}">Próxima</a>{% endif %}</nav>
 {% endblock %}
+
+{% block scripts %}<script src="{% static 'vendor/tom-select/tom-select.complete.min.js' %}"></script><script src="{% static 'js/operation-filters.js' %}"></script>{% endblock %}
+
+{% block extra_styles %}<link rel="stylesheet" href="{% static 'vendor/tom-select/tom-select.min.css' %}"><link rel="stylesheet" href="{% static 'css/operation-filters.css' %}">{% endblock %}

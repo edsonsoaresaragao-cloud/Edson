@@ -9,6 +9,12 @@
       const url = new URL(window.location.href);
       url.searchParams.set("tab", tab);
       window.history.replaceState(null, "", url);
+      const clear = document.querySelector("[data-dashboard-clear]");
+      if (clear) {
+        const clearUrl = new URL(clear.href, window.location.href);
+        clearUrl.searchParams.set("tab", tab);
+        clear.href = clearUrl.toString();
+      }
     });
   });
 })();

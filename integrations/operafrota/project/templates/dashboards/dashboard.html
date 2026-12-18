@@ -4,20 +4,24 @@
   <div><p class="eyebrow">OPERAÇÃO / VISÃO CONSOLIDADA</p><h1>Painel do Gestor</h1><p class="text-muted">Sua carteira, seus indicadores e as prioridades da operação.</p></div>
   <span class="page-context">{% include 'corporate_access/components/icon.html' with name='shield' %} Carteira autorizada</span>
 </div>
-<form class="card filter-panel" id="dashboard-filters">
+<form class="card filter-panel" id="dashboard-filters" data-operation-filters>
   <input type="hidden" name="tab" id="dashboard-tab" value="{{ active_tab }}">
   <div class="filter-title">{% include 'corporate_access/components/icon.html' with name='filter' %} Filtrar a operação</div>
   <div class="dashboard-filter-grid">
-    <div class="filter-field"><label for="dashboard-region">Região</label><select class="form-select" id="dashboard-region" name="regiao" aria-label="Região"><option value="">Todas as regiões</option>{% for r in regions %}<option value="{{ r.pk }}" {% if selected_region == r.pk|stringformat:'s' %}selected{% endif %}>{{ r }}</option>{% endfor %}</select></div>
-    <div class="filter-field"><label for="dashboard-technician">Técnico</label><select class="form-select" id="dashboard-technician" name="tecnico" aria-label="Técnico">
+    <div class="filter-field"><label for="dashboard-region">Região</label><select class="form-select" id="dashboard-region" name="regiao" data-filter-field="regiao" aria-label="Região"><option value="">Todas as regiões</option>{% if region_unavailable %}<option value="{{ selected_region }}" selected>Região indisponível</option>{% endif %}{% for r in regions %}<option value="{{ r.value }}" {% if selected_region == r.value %}selected{% endif %}>{{ r.text }}</option>{% endfor %}</select></div>
+    <div class="filter-field"><label for="dashboard-technician">Técnico</label><select class="form-select" id="dashboard-technician" name="tecnico" data-filter-field="tecnico" aria-label="Técnico">
       <option value="">Todos os técnicos</option>{% if technician_unavailable %}<option value="{{ selected_technician }}" selected>Técnico indisponível</option>{% endif %}
       {% for technician in technicians %}<option value="{{ technician }}" {% if selected_technician == technician %}selected{% endif %}>{{ technician }}</option>{% endfor %}
     </select></div>
-    <div class="filter-field"><label for="dashboard-supplier">Fornecedor</label><input class="form-control" id="dashboard-supplier" name="fornecedor" aria-label="Fornecedor ou CNPJ" value="{{ supplier_q }}" placeholder="Fornecedor ou CNPJ"></div>
-    <div class="filter-field"><label for="dashboard-segment">Segmento</label><select name="segmento" id="dashboard-segment" class="form-select" aria-label="Segmento"><option value="">Todos os segmentos</option><option value="GF" {% if selected_segment == "GF" %}selected{% endif %}>GF</option><option value="RAC" {% if selected_segment == "RAC" %}selected{% endif %}>RAC</option><option value="MEOO" {% if selected_segment == "MEOO" %}selected{% endif %}>MEOO</option></select></div>
-    <div class="filter-actions"><button class="btn btn-brand">Aplicar filtros</button><a class="btn btn-outline-secondary" href="{% url 'dashboard' %}?tab={{ active_tab }}">Limpar</a></div>
+    <div class="filter-field"><label for="dashboard-supplier">Fornecedor</label><input class="form-control" id="dashboard-supplier" name="fornecedor" data-filter-field="fornecedor" aria-label="Fornecedor ou CNPJ" value="{{ supplier_q }}" placeholder="Fornecedor ou CNPJ"></div>
+    <div class="filter-field"><label for="dashboard-segment">Segmento</label><select name="segmento" id="dashboard-segment" class="form-select" data-filter-field="segmento" aria-label="Segmento"><option value="">Todos os segmentos</option>{% if segment_unavailable %}<option value="{{ selected_segment }}" selected>Segmento indisponível</option>{% endif %}{% for segment in segments %}<option value="{{ segment.value }}" {% if selected_segment == segment.value %}selected{% endif %}>{{ segment.text }}</option>{% endfor %}</select></div>
+    <div class="filter-actions"><button class="btn btn-brand">Aplicar filtros</button><a class="btn btn-outline-secondary" data-dashboard-clear href="{% url 'dashboard' %}?tab={{ active_tab }}">Limpar</a></div>
   </div>
+<p class="filter-guidance">Região → Técnico → Fornecedor. O segmento restringe todas as listas.</p>
+  <p class="filter-sync-status" data-filter-status role="status" aria-live="polite"></p>
 </form>
+{{ filter_data|json_script:"operation-filter-data" }}
+
 <ul class="nav nav-pills mb-3" role="tablist" aria-label="Indicadores do painel">
   <li class="nav-item"><button class="nav-link{% if active_tab == 'visao' %} active{% endif %}" data-bs-toggle="pill" data-bs-target="#visao" id="tab-visao" role="tab" aria-controls="visao" aria-selected="{% if active_tab == 'visao' %}true{% else %}false{% endif %}">Visão Geral</button></li>
   <li class="nav-item"><button class="nav-link{% if active_tab == 'prod' %} active{% endif %}" data-bs-toggle="pill" data-bs-target="#prod" id="tab-prod" role="tab" aria-controls="prod" aria-selected="{% if active_tab == 'prod' %}true{% else %}false{% endif %}">Produtividade</button></li>
@@ -78,4 +82,6 @@
   </div>
 </div>
 {% endblock %}
-{% block scripts %}<script defer src="{% static 'js/dashboard-filters.js' %}"></script>{% endblock %}
+{% block scripts %}<script src="{% static 'vendor/tom-select/tom-select.complete.min.js' %}"></script><script src="{% static 'js/operation-filters.js' %}"></script><script defer src="{% static 'js/dashboard-filters.js' %}"></script>{% endblock %}
+
+{% block extra_styles %}<link rel="stylesheet" href="{% static 'vendor/tom-select/tom-select.min.css' %}"><link rel="stylesheet" href="{% static 'css/operation-filters.css' %}">{% endblock %}

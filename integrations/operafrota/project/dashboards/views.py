@@ -3,12 +3,13 @@ from django.contrib.auth.decorators import login_required, permission_required
 from django.db.models import Q, Max
 from django.shortcuts import render
 from django.utils import timezone
-from tracking.models import Episode, DailySnapshot
+from tracking.models import DailySnapshot
 from tracking.monitoring import monitoring_state
-from vehicles.models import Supplier, Region
+from vehicles.models import Supplier
 from suppliers.models import NPSSnapshot, SupplierVisit
 from accounts.access import visible_episodes
-from vehicles.technicians import with_technician_names, technician_choices
+from vehicles.technicians import with_technician_names
+from vehicles.filtering import apply_episode_filters, operation_filter_context
 
 
 @login_required
@@ -21,25 +22,15 @@ def dashboard(request):
         .filter(closed_at__isnull=True, bi_present=True)
         .select_related("vehicle", "supplier", "supplier__owner", "region")
     )
-    technicians = technician_choices(active)
-    selected_technician = request.GET.get("tecnico", "").strip()
+    filter_context = operation_filter_context(active, request.GET)
+    selected_technician = filter_context["selected_technician"]
     active_tab = request.GET.get("tab", "visao")
     if active_tab not in {"visao", "prod", "nps"}:
         active_tab = "visao"
-    region_id = request.GET.get("regiao", "")
-    supplier_q = request.GET.get("fornecedor", "").strip()
-    segment = request.GET.get("segmento", "").upper()
-    if region_id:
-        active = active.filter(region_id=region_id)
-    if selected_technician:
-        active = active.filter(technician_name=selected_technician)
-    if supplier_q:
-        active = active.filter(
-            Q(supplier__display_name__icontains=supplier_q)
-            | Q(supplier__tax_id__icontains=supplier_q)
-        )
-    if segment in ("GF", "RAC", "MEOO"):
-        active = active.filter(vehicle__segment=segment)
+    region_id = filter_context["selected_region"]
+    supplier_q = filter_context["supplier_q"]
+    segment = filter_context["selected_segment"]
+    active = apply_episode_filters(active, request.GET, include_search=False)
     techs = defaultdict(
         lambda: {
             "portfolio": 0,
@@ -176,15 +167,7 @@ def dashboard(request):
             ),
             "visit_days": 30,
             "nps_rows": nps_rows,
-            "regions": Region.objects.all(),
-            "selected_region": region_id,
-            "supplier_q": supplier_q,
-            "selected_segment": segment,
-            "technicians": technicians,
-            "selected_technician": selected_technician,
-            "technician_unavailable": bool(
-                selected_technician and selected_technician not in technicians
-            ),
+            **filter_context,
             "active_tab": active_tab,
             "history_filtered": can_global and has_portfolio_filters,
         },

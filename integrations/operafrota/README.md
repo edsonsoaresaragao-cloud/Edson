@@ -10,6 +10,16 @@ A navegação destaca a seção atual. Filtros têm rótulos visíveis e mantêm
 
 Ícones, estilos e o script de tema são locais. O acesso permite scripts somente da própria origem pela CSP, sem scripts inline ou CDN. A mudança visual não altera as regras de confirmação de e-mail, sessão ou carteira. O novo layout fica restrito aos arquivos da integração OperaFrota.
 
+## Filtros sincronizados
+
+Painel do Gestor e Monitoramento seguem a hierarquia **Região → Técnico → Fornecedor**. Segmento é transversal: restringe todas essas listas e pode ser alterado independentemente delas. Mudar segmento ou região limpa somente as escolhas dependentes que perderam o vínculo; escolhas compatíveis são preservadas. Mudar técnico afeta os fornecedores, sem trocar a região selecionada.
+
+Os quatro campos permitem buscar dentro das opções. A pesquisa reconhece nomes sem acentos e também nomes completos de regiões, descrição do segmento e CNPJ bruto ou formatado. Escolher um fornecedor usa seu CNPJ completo, distinguindo fornecedores com nomes iguais. A pesquisa livre anterior por nome/CNPJ continua disponível e os links antigos permanecem aceitos. Aplicar/Filtrar atualiza os resultados; a alteração das listas é imediata e não envia formulários por conta própria.
+
+As relações distintas vêm somente dos episódios autorizados para o usuário e do escopo de cada tela. O painel usa a base BI ativa; Monitoramento mantém seu escopo de abertos e a opção de incluir finalizados. A matriz contém apenas região, técnico, fornecedor e segmento, sem placas ou SS, e é incorporada como JSON escapado à página privada. As opções são recalculadas localmente, sem API pública, sem consultas externas e sem truncar o universo pesquisável. Tom Select 2.4.3 e sua licença Apache-2.0 ficam em `project/static/vendor/tom-select/`.
+
+A aplicação no servidor, paginação e CSV compartilham a mesma regra de consulta. URLs com valores inválidos ou combinações incompatíveis retornam vazio, sem remover silenciosamente uma restrição. Sem JavaScript, o formulário nativo continua disponível e as opções da resposta respeitam os filtros aplicados. A aba selecionada no painel permanece ao aplicar ou limpar.
+
 ## Situação dos arquivos
 
 O código recebido de `config`, `accounts`, `vehicles`, `tracking`, `dashboards`, `imports_app`, `audits`, `suppliers`, `templates`, `static` e `operations`, mais os arquivos Python da raiz, está integrado em `project/`.
@@ -178,7 +188,7 @@ Os 37 testes de autenticação/preparação/e-mail usam banco descartável e e-m
 PYTHONPATH=integrations/operafrota DJANGO_SETTINGS_MODULE=integration_tests.settings .cache/operafrota/venv/bin/python -m django test integration_tests --noinput
 ```
 
-Os 65 testes funcionais usam todos os módulos reais recebidos. Cobrem as regressões fornecidas, GF/RAC, carteiras, alterações, exportações, fotos privadas, preservação do administrador e as novas importações de rede/NPS. Verificam colunas acentuadas, NDE, responsáveis manuais, duplicação, meses separados, notas inválidas, CNPJ numérico/formatado, rollback de falhas e acesso restrito ao administrador. Também cobrem o filtro de técnico nas duas telas, nomes importados, ausência de responsável, combinações de filtros, totais históricos, aba ativa, paginação, CSV e limites da carteira. A gestão de usuários verifica edição, perfis múltiplos, nomes livres, preservação de senhas/privilégios, mudança de e-mail, revogação de confirmação, exclusão com CSRF, histórico arquivado, proteção administrativa e auditoria. Não existe substituto de `operations` nos caminhos desses testes.
+Os 75 testes funcionais usam todos os módulos reais recebidos. Cobrem as regressões fornecidas, GF/RAC, carteiras, alterações, exportações, fotos privadas, preservação do administrador e as novas importações de rede/NPS. Verificam colunas acentuadas, NDE, responsáveis manuais, duplicação, meses separados, notas inválidas, CNPJ numérico/formatado, rollback de falhas e acesso restrito ao administrador. Também cobrem o filtro de técnico nas duas telas, nomes importados, ausência de responsável, combinações de filtros, totais históricos, aba ativa, paginação, CSV e limites da carteira. A gestão de usuários verifica edição, perfis múltiplos, nomes livres, preservação de senhas/privilégios, mudança de e-mail, revogação de confirmação, exclusão com CSRF, histórico arquivado, proteção administrativa e auditoria. Não existe substituto de `operations` nos caminhos desses testes.
 ```bash
 PYTHONPATH=integrations/operafrota/project:integrations/operafrota DJANGO_SETTINGS_MODULE=functional_tests.settings .cache/operafrota/venv/bin/python -m django test functional_tests --noinput
 ```
@@ -202,3 +212,7 @@ Os 11 testes do perfil administrativo reproduzem uma conta ativa no grupo `ADMIN
 No navegador, uma conta sintética com esse perfil e sem superusuário passou por login, menu administrativo, criação/edição/exclusão de usuários e prévia/confirmação de importação BI no computador e no celular. Senhas, identidades e contas reais não foram alteradas nesses testes.
 
 Os cinco testes do envio em lote usam somente banco descartável e e-mail em memória. Verificam destinatários individuais, contas ativas, domínio Localiza, duplicados, confirmações existentes, links recentes, idempotência, limites e prioridade do próximo lote. Também conferem o prefixo `/operafrota/`, recusa sem SMTP e falhas sem exibir tokens ou credenciais. Nenhum e-mail real é enviado nesses testes.
+
+Dez testes de herança verificam segmento, região, técnico e fornecedor, CNPJ com nomes duplicados, busca livre sem acentos, consultas inválidas, limites da carteira, escopos BI/abertos/finalizados, rótulos escapados, relações sem duplicação e episódios sem fornecedor. Os testes usam somente dados sintéticos.
+
+No navegador, os filtros passaram nas duas telas e nos dois temas em larguras de 1440, 1024 e 390 px. A verificação cobre busca além das primeiras 100 opções, herança, preservação e limpeza de escolhas, nomes sem acentos, CNPJ, navegação por teclado, CSV, aba ativa e formulário sem JavaScript. As análises automatizadas de acessibilidade WCAG A/AA não encontraram violações nos estados verificados, incluindo listas abertas. O manifesto de arquivos estáticos também foi validado com os nomes versionados e o prefixo de produção `/operafrota/`.
