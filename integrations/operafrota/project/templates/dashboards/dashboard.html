@@ -29,7 +29,7 @@
 </ul>
 <div class="tab-content">
   <div id="visao" role="tabpanel" aria-labelledby="tab-visao" class="tab-pane{% if active_tab == 'visao' %} show active{% endif %}">
-    {% if history_filtered %}<p class="small text-muted">Limpe os filtros de região, técnico e fornecedor para consultar o histórico de entradas, saídas e estoque do segmento.</p>{% endif %}
+    {% if history_message %}<p class="small text-muted">{{ history_message }}{% for base in history_bases %} {{ base.segment }}: {{ base.previous|date:'d/m/Y' }} → {{ base.current|date:'d/m/Y' }}.{% endfor %}</p>{% endif %}
     <div class="stat-grid">
       {% include 'dashboards/stat_card.html' with label='Placas anterior' value=previous_stock icon='clock' hint='' tone='' %}
       {% include 'dashboards/stat_card.html' with label='Placas atual' value=total icon='car' hint='' tone='is-featured' %}

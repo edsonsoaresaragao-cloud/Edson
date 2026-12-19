@@ -215,12 +215,12 @@ class TechnicianFilterTests(TestCase):
             self.client.get("/", {"tab": "unknown"}).context["active_tab"], "visao"
         )
 
-    def test_historical_segment_totals_are_not_presented_as_technician_totals(self):
-        self.assertEqual(self.client.get("/").context["new"], 5)
+    def test_aggregate_only_snapshots_do_not_invent_filtered_plate_history(self):
+        self.assertIsNone(self.client.get("/").context["new"])
         response = self.client.get("/", {"tecnico": TECHNICIAN})
         for name in ["new", "finished", "previous_stock", "net"]:
             self.assertIsNone(response.context[name])
-        self.assertTrue(response.context["history_filtered"])
+        self.assertContains(response, "Histórico ainda sem duas bases detalhadas")
 
     def test_technician_filter_and_choices_do_not_expand_the_users_portfolio(self):
         self.client.force_login(self.owner)

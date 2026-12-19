@@ -3,13 +3,13 @@ from django.contrib.auth.decorators import login_required, permission_required
 from django.db.models import Q, Max
 from django.shortcuts import render
 from django.utils import timezone
-from tracking.models import DailySnapshot
 from tracking.monitoring import monitoring_state
 from vehicles.models import Supplier
 from suppliers.models import NPSSnapshot, SupplierVisit
 from accounts.access import visible_episodes
 from vehicles.technicians import with_technician_names
 from vehicles.filtering import apply_episode_filters, operation_filter_context
+from .history import filtered_plate_history
 
 
 @login_required
@@ -23,14 +23,15 @@ def dashboard(request):
         .select_related("vehicle", "supplier", "supplier__owner", "region")
     )
     filter_context = operation_filter_context(active, request.GET)
-    selected_technician = filter_context["selected_technician"]
     active_tab = request.GET.get("tab", "visao")
     if active_tab not in {"visao", "prod", "nps"}:
         active_tab = "visao"
-    region_id = filter_context["selected_region"]
-    supplier_q = filter_context["supplier_q"]
-    segment = filter_context["selected_segment"]
     active = apply_episode_filters(active, request.GET, include_search=False)
+    current_plates = set(active.values_list("vehicle__plate", flat=True))
+    history = filtered_plate_history(request.user, request.GET, current_plates)
+    plate_severity = (
+        active.order_by().values("vehicle_id").annotate(idle_days=Max("bi_idle_days"))
+    )
     techs = defaultdict(
         lambda: {
             "portfolio": 0,
@@ -99,26 +100,6 @@ def dashboard(request):
     pending_visits = suppliers.filter(
         Q(last_visit__lt=thirty_days_ago) | Q(last_visit=None)
     ).count()
-    snapshots = DailySnapshot.objects.all()
-    if segment in ("GF", "RAC", "MEOO"):
-        snapshots = snapshots.filter(segment=segment)
-    latest_dates = list(
-        snapshots.order_by()
-        .values_list("snapshot_date", flat=True)
-        .distinct()
-        .order_by("-snapshot_date")[:2]
-    )
-
-    def snapshot_total(date, field):
-        return (
-            sum(getattr(s, field) for s in snapshots.filter(snapshot_date=date))
-            if date
-            else 0
-        )
-
-    latest = latest_dates[0] if latest_dates else None
-    prev = latest_dates[1] if len(latest_dates) > 1 else None
-    # Historical snapshots have segment totals, without technician/region attribution.
     nps_rows = list(
         NPSSnapshot.objects.filter(supplier_id__in=supplier_ids)
         .values(
@@ -130,33 +111,20 @@ def dashboard(request):
         )
         .order_by("-responses", "supplier__display_name")[:500]
     )
-    can_global = request.user.has_perm("tracking.view_all_episodes")
-    has_portfolio_filters = bool(region_id or supplier_q or selected_technician)
-    show_history = can_global and not has_portfolio_filters
     return render(
         request,
         "dashboards/dashboard.html",
         {
-            "total": active.count(),
-            "new": (
-                snapshot_total(latest, "entries") if show_history and latest else None
-            ),
-            "finished": (
-                snapshot_total(latest, "exits") if show_history and latest else None
-            ),
-            "previous_stock": (
-                snapshot_total(prev, "stock") if show_history and prev else None
-            ),
-            "net": (
-                snapshot_total(latest, "stock") - snapshot_total(prev, "stock")
-                if show_history and prev
-                else None
-            ),
-            "overdue": active.filter(expected_at__lt=now).count(),
-            "grave": active.filter(bi_idle_days__gte=60).count(),
-            "alta": active.filter(bi_idle_days__gte=30, bi_idle_days__lt=60).count(),
-            "media": active.filter(bi_idle_days__gte=20, bi_idle_days__lt=30).count(),
-            "baixa": active.filter(bi_idle_days__lt=20).count(),
+            "total": len(current_plates),
+            **history,
+            "overdue": active.filter(expected_at__lt=now)
+            .values("vehicle_id")
+            .distinct()
+            .count(),
+            "grave": plate_severity.filter(idle_days__gte=60).count(),
+            "alta": plate_severity.filter(idle_days__gte=30, idle_days__lt=60).count(),
+            "media": plate_severity.filter(idle_days__gte=20, idle_days__lt=30).count(),
+            "baixa": plate_severity.filter(idle_days__lt=20).count(),
             "by_owner": owners,
             "visited": visited,
             "pending_visits": pending_visits,
@@ -169,6 +137,5 @@ def dashboard(request):
             "nps_rows": nps_rows,
             **filter_context,
             "active_tab": active_tab,
-            "history_filtered": can_global and has_portfolio_filters,
         },
     )
