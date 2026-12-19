@@ -3,12 +3,12 @@ from django.db.models import Q, Max
 from django.shortcuts import render
 from django.utils import timezone
 from vehicles.models import Supplier
-from suppliers.models import NPSSnapshot
 from accounts.access import visible_episodes
 from vehicles.technicians import with_technician_names
 from vehicles.filtering import apply_episode_filters, operation_filter_context
 from .history import filtered_plate_history
 from .productivity import technician_productivity
+from .nps import nps_context
 
 
 @login_required
@@ -43,17 +43,7 @@ def dashboard(request):
     pending_visits = suppliers.filter(
         Q(last_visit__lt=thirty_days_ago) | Q(last_visit=None)
     ).count()
-    nps_rows = list(
-        NPSSnapshot.objects.filter(supplier_id__in=supplier_ids)
-        .values(
-            "supplier__display_name",
-            "supplier__region__code",
-            "nps",
-            "responses",
-            "reference_period",
-        )
-        .order_by("-responses", "supplier__display_name")[:500]
-    )
+    nps = nps_context(active, request.GET, today)
     return render(
         request,
         "dashboards/dashboard.html",
@@ -77,7 +67,7 @@ def dashboard(request):
                 else 0
             ),
             "visit_days": 30,
-            "nps_rows": nps_rows,
+            **nps,
             **filter_context,
             "active_tab": active_tab,
         },

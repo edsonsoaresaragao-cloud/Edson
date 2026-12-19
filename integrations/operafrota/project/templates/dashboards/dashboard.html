@@ -70,14 +70,20 @@
     </section>
   </div>
   <div id="nps" role="tabpanel" aria-labelledby="tab-nps" class="tab-pane{% if active_tab == 'nps' %} show active{% endif %}">
+    <div class="card nps-period-panel" role="group" aria-label="Período do NPS">
+      <div class="filter-field">{{ nps_period_form.nps_ano.label_tag }}{{ nps_period_form.nps_ano }}{{ nps_period_form.nps_ano.errors }}</div>
+      <div class="filter-field">{{ nps_period_form.nps_mes.label_tag }}{{ nps_period_form.nps_mes }}{{ nps_period_form.nps_mes.errors }}</div>
+      <button type="submit" class="btn btn-brand" form="dashboard-filters">Aplicar período</button>
+      <p class="nps-period-help text-muted">Somente dados de {{ nps_current_year }}. O período combina com região, técnico, fornecedor e segmento.</p>
+    </div>
     <div class="summary-grid">
-      {% include 'dashboards/stat_card.html' with label='Oficinas visitadas' value=visited icon='map' hint='Últimos 30 dias' tone='is-featured' %}
-      {% include 'dashboards/stat_card.html' with label='Pendentes de visita' value=pending_visits icon='clock' hint='Na carteira filtrada' tone='' %}
-      <article class="card stat-card"><div class="stat-top"><small>Cobertura de visita</small>{% include 'corporate_access/components/icon.html' with name='activity' %}</div><b>{{ coverage }}%</b><span>Fornecedores visitados na carteira</span></article>
+      {% include 'dashboards/stat_card.html' with label='Oficinas visitadas' value=nps_visited icon='map' hint=nps_period_label tone='is-featured' %}
+      {% include 'dashboards/stat_card.html' with label='Pendentes de visita' value=nps_pending_visits icon='clock' hint='Na carteira filtrada' tone='' %}
+      <article class="card stat-card"><div class="stat-top"><small>Cobertura de visita</small>{% include 'corporate_access/components/icon.html' with name='activity' %}</div><b>{{ nps_coverage }}%</b><span>Fornecedores visitados no período</span></article>
     </div>
     <section class="card">
-      <div class="panel-heading"><div><h2>NPS por fornecedor</h2><p>Resultados e volume de respostas da rede selecionada.</p></div></div>
-      <div class="table-responsive" tabindex="0" role="region" aria-label="NPS por fornecedor"><table class="table mb-0"><thead><tr><th scope="col">Fornecedor</th><th scope="col">Distrito</th><th scope="col">NPS</th><th scope="col">Respostas</th><th scope="col">Período</th></tr></thead><tbody>{% for x in nps_rows %}<tr><td>{{ x.supplier__display_name }}</td><td>{{ x.supplier__region__code }}</td><td>{{ x.nps|nps_br }}</td><td>{{ x.responses }}</td><td>{{ x.reference_period }}</td></tr>{% empty %}<tr><td class="table-empty" colspan="5">Base de NPS ainda não carregada.</td></tr>{% endfor %}</tbody></table></div>
+      <div class="panel-heading"><div><h2>NPS por fornecedor</h2><p>{{ nps_period_label }} · Uma linha por CNPJ, com respostas somadas e NPS ponderado.</p></div></div>
+      <div class="table-responsive" tabindex="0" role="region" aria-label="NPS por fornecedor"><table class="table mb-0"><thead><tr><th scope="col">Fornecedor</th><th scope="col">CNPJ</th><th scope="col">Distrito</th><th scope="col" class="text-center">NPS</th><th scope="col" class="text-center">Respostas</th><th scope="col">Período</th></tr></thead><tbody>{% for x in nps_rows %}<tr><td>{{ x.supplier__display_name }}</td><td class="text-nowrap">{{ x.cnpj }}</td><td>{{ x.supplier__region__code|default:'—' }}</td><td class="text-center">{{ x.nps|nps_br }}</td><td class="text-center">{{ x.responses }}</td><td>{{ nps_period_label }}</td></tr>{% empty %}<tr><td class="table-empty" colspan="6">Nenhum resultado de NPS no período e nos filtros selecionados.</td></tr>{% endfor %}</tbody></table></div>
     </section>
   </div>
 </div>
