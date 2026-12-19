@@ -63,8 +63,8 @@
     <section class="card">
       <div class="panel-heading"><div><h2>Produtividade dos técnicos</h2><p>Placas, fornecedores, prazos e atualizações no filtro atual.</p></div></div>
       <div class="table-responsive" tabindex="0" role="region" aria-label="Produtividade dos técnicos">
-        <table class="table"><thead><tr><th scope="col">Técnico</th><th scope="col">Placas</th><th scope="col">Placas atualizadas hoje</th><th scope="col">Pendentes</th><th scope="col">No prazo</th><th scope="col">Prazo vencido</th><th scope="col">Carteira</th><th scope="col">Visitas 30 dias</th></tr></thead>
-          <tbody>{% for o in by_owner %}<tr><td>{{ o.name }}</td><td>{{ o.plates }}</td><td>{{ o.updated }}</td><td>{{ o.pending }}</td><td>{{ o.on_time }}</td><td>{{ o.overdue_monitoring }}</td><td>{{ o.portfolio }}</td><td>{{ o.visits_30 }}</td></tr>{% empty %}<tr><td class="table-empty" colspan="8">Nenhum técnico encontrado para os filtros selecionados.</td></tr>{% endfor %}</tbody>
+        <table class="table text-center"><thead><tr><th scope="col" class="text-start">Técnico</th><th scope="col">Placas</th><th scope="col">Placas atualizadas hoje</th><th scope="col">Pendentes</th><th scope="col">No prazo</th><th scope="col">Prazo vencido</th><th scope="col">Quant. Fornecedores</th><th scope="col">Visitas 30 dias</th></tr></thead>
+          <tbody>{% for o in by_owner %}<tr><td class="text-start">{{ o.name }}</td><td>{{ o.plates }}</td><td>{{ o.updated }}</td><td>{{ o.pending }}</td><td>{{ o.on_time }}</td><td>{{ o.overdue_monitoring }}</td><td>{{ o.portfolio }}</td><td>{{ o.visits_30 }}</td></tr>{% empty %}<tr><td class="table-empty" colspan="8">Nenhum técnico encontrado para os filtros selecionados.</td></tr>{% endfor %}</tbody>
         </table>
       </div>
     </section>
