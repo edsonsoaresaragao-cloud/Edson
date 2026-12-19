@@ -61,10 +61,10 @@
   </div>
   <div id="prod" role="tabpanel" aria-labelledby="tab-prod" class="tab-pane{% if active_tab == 'prod' %} show active{% endif %}">
     <section class="card">
-      <div class="panel-heading"><div><h2>Produtividade dos técnicos</h2><p>Carteira, prazos e atualizações no filtro atual.</p></div></div>
+      <div class="panel-heading"><div><h2>Produtividade dos técnicos</h2><p>Placas, fornecedores, prazos e atualizações no filtro atual.</p></div></div>
       <div class="table-responsive" tabindex="0" role="region" aria-label="Produtividade dos técnicos">
-        <table class="table"><thead><tr><th scope="col">Técnico</th><th scope="col">Carteira</th><th scope="col">Placas atualizadas hoje</th><th scope="col">Pendentes</th><th scope="col">No prazo</th><th scope="col">Prazo vencido</th><th scope="col">Não monitorado</th><th scope="col">% atuação no prazo</th><th scope="col">Visitas 30 dias</th></tr></thead>
-          <tbody>{% for o in by_owner %}<tr><td>{{ o.name }}</td><td>{{ o.portfolio }}</td><td>{{ o.updated }}</td><td>{{ o.pending }}</td><td>{{ o.on_time }}</td><td>{{ o.overdue_monitoring }}</td><td>{{ o.unmonitored }}</td><td><strong>{{ o.on_time_pct }}%</strong></td><td>{{ o.visits_30 }}</td></tr>{% empty %}<tr><td class="table-empty" colspan="9">Nenhum técnico encontrado para os filtros selecionados.</td></tr>{% endfor %}</tbody>
+        <table class="table"><thead><tr><th scope="col">Técnico</th><th scope="col">Placas</th><th scope="col">Placas atualizadas hoje</th><th scope="col">Pendentes</th><th scope="col">No prazo</th><th scope="col">Prazo vencido</th><th scope="col">Carteira</th><th scope="col">Visitas 30 dias</th></tr></thead>
+          <tbody>{% for o in by_owner %}<tr><td>{{ o.name }}</td><td>{{ o.plates }}</td><td>{{ o.updated }}</td><td>{{ o.pending }}</td><td>{{ o.on_time }}</td><td>{{ o.overdue_monitoring }}</td><td>{{ o.portfolio }}</td><td>{{ o.visits_30 }}</td></tr>{% empty %}<tr><td class="table-empty" colspan="8">Nenhum técnico encontrado para os filtros selecionados.</td></tr>{% endfor %}</tbody>
         </table>
       </div>
     </section>

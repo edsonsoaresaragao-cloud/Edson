@@ -1,15 +1,14 @@
-from collections import defaultdict
 from django.contrib.auth.decorators import login_required, permission_required
 from django.db.models import Q, Max
 from django.shortcuts import render
 from django.utils import timezone
-from tracking.monitoring import monitoring_state
 from vehicles.models import Supplier
-from suppliers.models import NPSSnapshot, SupplierVisit
+from suppliers.models import NPSSnapshot
 from accounts.access import visible_episodes
 from vehicles.technicians import with_technician_names
 from vehicles.filtering import apply_episode_filters, operation_filter_context
 from .history import filtered_plate_history
+from .productivity import technician_productivity
 
 
 @login_required
@@ -32,64 +31,8 @@ def dashboard(request):
     plate_severity = (
         active.order_by().values("vehicle_id").annotate(idle_days=Max("bi_idle_days"))
     )
-    techs = defaultdict(
-        lambda: {
-            "portfolio": 0,
-            "updated": 0,
-            "pending": 0,
-            "on_time": 0,
-            "overdue": 0,
-            "unmonitored": 0,
-            "supplier_ids": set(),
-        }
-    )
-    for episode in active.iterator():
-        supplier = episode.supplier
-        technician = episode.technician_name
-        item = techs[technician]
-        item["portfolio"] += 1
-        if supplier:
-            item["supplier_ids"].add(supplier.id)
-        if (
-            episode.last_update_at
-            and timezone.localtime(episode.last_update_at).date() == today
-        ):
-            item["updated"] += 1
-        else:
-            item["pending"] += 1
-        state = monitoring_state(episode, now)
-        if state == "on_time":
-            item["on_time"] += 1
-        elif state == "overdue":
-            item["overdue"] += 1
-        else:
-            item["unmonitored"] += 1
+    owners = technician_productivity(active, now)
     thirty_days_ago = today - timezone.timedelta(days=30)
-    owners = []
-    for name, item in techs.items():
-        visits = SupplierVisit.objects.filter(
-            supplier_id__in=item["supplier_ids"],
-            visited_at__gte=thirty_days_ago,
-            visited_at__lte=today,
-        ).count()
-        owners.append(
-            {
-                "name": name,
-                "portfolio": item["portfolio"],
-                "updated": item["updated"],
-                "pending": item["pending"],
-                "on_time": item["on_time"],
-                "overdue_monitoring": item["overdue"],
-                "unmonitored": item["unmonitored"],
-                "on_time_pct": (
-                    round(100 * item["on_time"] / item["portfolio"], 1)
-                    if item["portfolio"]
-                    else 0
-                ),
-                "visits_30": visits,
-            }
-        )
-    owners.sort(key=lambda x: (-x["portfolio"], x["name"]))
     supplier_ids = (
         active.exclude(supplier=None).values_list("supplier_id", flat=True).distinct()
     )
