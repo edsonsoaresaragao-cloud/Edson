@@ -95,6 +95,7 @@ npm run build
 
 ## Documentação
 
+- [Trabalhar no site inteiro com Claude Code na web](docs/CLAUDE_CODE.md)
 - [Implantação e operação na VPS](docs/DEPLOY.md)
 - [Manual do administrador](docs/ADMIN.md)
 - [Arquitetura, segurança e limitações](docs/ARCHITECTURE.md)
