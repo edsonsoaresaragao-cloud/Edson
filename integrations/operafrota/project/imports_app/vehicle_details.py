@@ -16,7 +16,7 @@ HEADERS = {
         "situacaorac",
         "situacao",
     ),
-    "tow": ("pendentereboque", "pendentedereboque"),
+    "tow": ("tevereboque",),
 }
 
 
