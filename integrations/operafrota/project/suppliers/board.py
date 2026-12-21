@@ -63,9 +63,6 @@ def supplier_board(user, params):
             }
         return rows[key]
 
-    # Keep registered network suppliers visible even with zero plates.
-    for supplier in suppliers.values():
-        row_for(supplier.region_id, supplier.pk)
     for plate, _, region, supplier, segment, present, closed in episodes:
         if (
             supplier is not None and supplier not in suppliers
@@ -123,6 +120,8 @@ def supplier_board(user, params):
     )
     # An unattributed old base could belong to any row. Do not assume it was empty.
     uncertain_segments = {segment for segment in active_segments if not ready[segment]}
+    # History supplies movements; only rows with current plates belong on the board.
+    rows = {key: row for key, row in rows.items() if any(row["plates"].values())}
     selected_region = filter_values(params)["regiao"]
     selected_branch = params.get("ramo", "").strip()
     if selected_branch and selected_branch != "__none__":

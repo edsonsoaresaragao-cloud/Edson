@@ -145,9 +145,8 @@ class LatestBasesTests(TestCase):
         response = self.client.get(reverse("suppliers:board"))
         rows = list(self.records(response).values())
         current = next(row for row in rows if row["supplier"].tax_id == "1" * 14)
-        departed = next(row for row in rows if row["supplier"].tax_id == "2" * 14)
         self.assertEqual(current["movement"], {"added": 2, "removed": 0})
-        self.assertEqual(departed["movement"], {"added": 0, "removed": 2})
+        self.assertNotIn("2" * 14, {row["supplier"].tax_id for row in rows})
         self.assertEqual(refresh_saved_bases()["restored"], 0)
 
     def test_last_upload_of_the_day_is_compared_with_the_previous_date(self):
