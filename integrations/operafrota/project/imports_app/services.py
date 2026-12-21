@@ -9,6 +9,7 @@ from vehicles.segments import normalize_segment, segment_label
 from vehicles.branches import activity_column, update_activity_branch
 from vehicles.models import Vehicle, Region, Supplier
 from tracking.models import Episode, Stage, Status, DailySnapshot, DailySnapshotItem
+from .vehicle_details import detail_columns, read_vehicle_details
 
 FIELDS = {
     "GF": {
@@ -178,6 +179,7 @@ def confirm(job, sheet, user):
         segment = job.segment
         m = FIELDS[segment]
         branch_column = activity_column(idx)
+        vehicle_columns = detail_columns(idx)
         now = timezone.now()
         today = timezone.localdate()
         # GF files may include MEOO; keep each source segment independent.
@@ -196,12 +198,13 @@ def confirm(job, sheet, user):
                 if not ss:
                     raise ValueError("SS vazia")
                 actual = _actual_segment(segment, row, idx)
+                details = read_vehicle_details(row, vehicle_columns)
                 key = (plate, ss)
                 vehicle, _ = Vehicle.objects.get_or_create(
                     plate=plate,
                     defaults={
                         "segment": actual,
-                        "model": str(_val(row, idx, m["model"]))[:180],
+                        "model": details["model"],
                     },
                 )
                 # The vehicle has a unique plate; its current segment is refreshed on import.
@@ -218,6 +221,9 @@ def confirm(job, sheet, user):
                         )
                     vehicle.segment = actual
                     vehicle.save(update_fields=["segment", "updated_at"])
+                if details["model"] and vehicle.model != details["model"]:
+                    vehicle.model = details["model"]
+                    vehicle.save(update_fields=["model", "updated_at"])
                 region_code = str(_val(row, idx, m["region"])).strip() or "SEM-DISTRITO"
                 region, _ = Region.objects.get_or_create(
                     code=region_code, defaults={"name": region_code}
@@ -263,6 +269,8 @@ def confirm(job, sheet, user):
                 episode.bi_idle_days = days
                 episode.bi_last_sync = now
                 episode.bi_present = True
+                episode.bi_vehicle_status = details["bi_vehicle_status"]
+                episode.bi_tow = details["bi_tow"]
                 episode.region = region
                 episode.supplier = supplier
                 episode.stage = stage

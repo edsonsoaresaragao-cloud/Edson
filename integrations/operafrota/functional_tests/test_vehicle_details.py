@@ -1,0 +1,215 @@
+from datetime import timedelta
+from io import BytesIO
+
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import TestCase
+from django.urls import reverse
+from openpyxl import Workbook
+
+from imports_app.recovery import refresh_saved_bases
+from tracking.models import Episode
+from tracking.services import register_update
+from vehicles.models import Supplier, Vehicle
+from . import test_monitoring_import_sync as fixtures
+
+
+class VehicleDetailsTests(TestCase):
+    row = fixtures.MonitoringImportSyncTests.row
+    confirm = fixtures.MonitoringImportSyncTests.confirm
+
+    def setUp(self):
+        fixtures.MonitoringImportSyncTests.setUp(self)
+
+    def upload(self, rows, segment="RAC", optional=True, headings=None):
+        workbook = Workbook()
+        sheet = workbook.active
+        sheet.title = "Base"
+        sheet.append(
+            [
+                "Placa",
+                "SS",
+                "Distrito" if segment == "RAC" else "Distrital",
+                "Etapa Primária",
+                (
+                    "Tempo na Situação (Dias)"
+                    if segment == "RAC"
+                    else "Tempo Parado (dias)"
+                ),
+                "Fornecedor" if segment == "RAC" else "Nome Fornecedor",
+                "CNPJ Fornecedor",
+                "Segmento",
+            ]
+            + (headings or ["Modelo", "Situação", "REBOQUE"] if optional else [])
+        )
+        for row in rows:
+            sheet.append(row)
+        stream = BytesIO()
+        workbook.save(stream)
+        workbook.close()
+        response = self.client.post(
+            reverse("imports_app:upload"),
+            {
+                "segment": segment,
+                "file": SimpleUploadedFile(
+                    "veiculos-sinteticos.xlsx", stream.getvalue()
+                ),
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.context["data"]["missing"])
+        job = response.context["job"]
+        self.addCleanup(job.stored_file.delete, save=False)
+        return job
+
+    def item(
+        self,
+        plate="RAC1A11",
+        model="HYUNDAI HB20S 1.0 TURBO",
+        code=24,
+        tow="SIM",
+        kind="RAC",
+    ):
+        return self.row(plate, "SS-" + plate, kind=kind) + [model, code, tow]
+
+    def monitoring(self, **params):
+        response = self.client.get(reverse("vehicles:list"), params)
+        self.assertEqual(response.status_code, 200)
+        return response
+
+    def test_five_vehicle_codes_and_only_yes_tow_markers_are_imported(self):
+        codes = [24, 26.0, "34", "36.0", "87 - oficina"]
+        flags = ["SIM", "NÃO", None, " sim ", False]
+        rows = [
+            self.item(f"RAC{index}A00", code=code, tow=flag)
+            for index, (code, flag) in enumerate(zip(codes, flags))
+        ]
+        self.confirm(self.upload(rows))
+        response = self.monitoring()
+        self.assertContains(response, "Placa / Modelo")
+        self.assertContains(response, "data-vehicle-status", count=5)
+        self.assertContains(response, "data-vehicle-tow", count=2)
+        for episode in response.context["page"]:
+            self.assertEqual(len(episode.vehicle.model[:10]), 10)
+            self.assertContains(
+                response,
+                f'<small class="vehicle-model" title="{episode.vehicle.model}">{episode.vehicle.model[:10]}</small>',
+                html=True,
+            )
+            self.assertNotContains(response, episode.service_order)
+        self.assertEqual(
+            set(Episode.objects.values_list("bi_vehicle_status", flat=True)),
+            {"24", "26", "34", "36", "87"},
+        )
+        self.assertEqual(
+            self.monitoring(q="SS-RAC2A00").context["page"].paginator.count, 1
+        )
+
+    def test_preview_preserves_existing_values_and_confirmation_refreshes_them(self):
+        self.confirm(self.upload([self.item()]))
+        preview = self.upload([self.item(model="FIAT ARGO DRIVE", code=26, tow="NÃO")])
+        episode = Episode.objects.select_related("vehicle").get()
+        self.assertEqual(episode.vehicle.model, "HYUNDAI HB20S 1.0 TURBO")
+        self.assertTrue(episode.bi_tow)
+        self.confirm(preview)
+        episode.refresh_from_db()
+        episode.vehicle.refresh_from_db()
+        self.assertEqual(episode.vehicle.model, "FIAT ARGO DRIVE")
+        self.assertEqual(episode.bi_vehicle_status, "26")
+        self.assertFalse(episode.bi_tow)
+        self.assertNotContains(self.monitoring(), "data-vehicle-tow")
+
+    def test_optional_missing_fields_clear_unknown_flags_and_keep_known_model(self):
+        self.confirm(self.upload([self.item()]))
+        self.confirm(
+            self.upload([self.row("RAC1A11", "SS-RAC1A11", kind="RAC")], optional=False)
+        )
+        episode = Episode.objects.select_related("vehicle").get()
+        self.assertEqual(episode.vehicle.model, "HYUNDAI HB20S 1.0 TURBO")
+        self.assertEqual(episode.bi_vehicle_status, "")
+        self.assertIsNone(episode.bi_tow)
+        response = self.monitoring()
+        self.assertNotContains(response, "data-vehicle-status")
+        self.assertNotContains(response, "data-vehicle-tow")
+
+    def test_column_aliases_and_codes_do_not_confuse_the_service_stage(self):
+        self.confirm(
+            self.upload(
+                [self.item(code=87.0, tow=True)],
+                headings=["Modelo Veículo", "SITUAÇÃO_DO_VEÍCULO", "REBOQUE"],
+            )
+        )
+        episode = Episode.objects.get()
+        self.assertEqual(episode.bi_vehicle_status, "87")
+        self.assertEqual(episode.status.name, "EM SERVICO")
+        self.assertTrue(episode.bi_tow)
+        rows = [
+            self.item(f"INV{index}A00", code=value, tow="-")
+            for index, value in enumerate(["EM SERVICO", 24.5, "2026"])
+        ]
+        self.confirm(self.upload(rows))
+        self.assertNotContains(self.monitoring(), "data-vehicle-status")
+
+    def test_model_display_applies_to_gf_and_subscription_with_safe_text(self):
+        self.confirm(
+            self.upload(
+                [
+                    self.item("GFA1A11", model="Ford Ka", kind="GF", tow="NÃO"),
+                    self.item(
+                        "ASG1A11",
+                        model='<img src=x onerror="alert(1)">',
+                        kind="ASSINATURA",
+                        tow="",
+                    ),
+                ],
+                segment="GF",
+            )
+        )
+        response = self.monitoring()
+        self.assertContains(response, ">Ford Ka</small>")
+        self.assertContains(response, "&lt;img src=x")
+        self.assertNotContains(response, "<img src=x")
+        self.assertNotContains(response, "data-vehicle-status")
+
+    def test_saved_current_file_restores_existing_metadata_without_touching_history(
+        self,
+    ):
+        self.confirm(self.upload([self.item()]))
+        episode = Episode.objects.get()
+        update = register_update(
+            episode=episode, user=self.admin, comment="Contato preservado"
+        )
+        episode.refresh_from_db()
+        last_update = episode.last_update_at
+        Episode.objects.filter(pk=episode.pk).update(bi_vehicle_status="", bi_tow=None)
+        Vehicle.objects.update(model="")
+        result = refresh_saved_bases()
+        self.assertEqual(result["vehicle_details"], 1)
+        episode.refresh_from_db()
+        episode.vehicle.refresh_from_db()
+        self.assertEqual(episode.bi_vehicle_status, "24")
+        self.assertTrue(episode.bi_tow)
+        self.assertEqual(episode.vehicle.model, "HYUNDAI HB20S 1.0 TURBO")
+        self.assertEqual(episode.last_update_at, last_update)
+        self.assertTrue(episode.updates.filter(pk=update.pk).exists())
+        self.assertEqual(refresh_saved_bases()["vehicle_details"], 0)
+
+    def test_recovery_only_changes_current_records_matching_the_source_timestamp_and_supplier(
+        self,
+    ):
+        job = self.upload([self.item(f"RAC{index}A00") for index in range(4)])
+        self.confirm(job)
+        episodes = list(Episode.objects.order_by("vehicle__plate"))
+        Episode.objects.update(bi_vehicle_status="", bi_tow=None)
+        Vehicle.objects.update(model="")
+        Episode.objects.filter(pk=episodes[1].pk).update(bi_present=False)
+        Episode.objects.filter(pk=episodes[2].pk).update(
+            bi_last_sync=job.confirmed_at + timedelta(seconds=1)
+        )
+        other = Supplier.objects.create(
+            tax_id="2" * 14, legal_name="Outra oficina", display_name="Outra oficina"
+        )
+        Episode.objects.filter(pk=episodes[3].pk).update(supplier=other)
+        self.assertEqual(refresh_saved_bases()["vehicle_details"], 1)
+        for index, episode in enumerate(episodes):
+            episode.refresh_from_db()
+            self.assertEqual(episode.bi_vehicle_status, "24" if index == 0 else "")
