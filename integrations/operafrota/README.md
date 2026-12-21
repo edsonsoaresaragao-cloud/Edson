@@ -8,6 +8,8 @@ O OperaFrota tem dois temas: **escuro**, com verde profundo e destaques em verde
 
 A navegação destaca a seção atual. Filtros têm rótulos visíveis e mantêm os mesmos parâmetros, permissões e exportações. O painel reorganiza os indicadores existentes e mostra a distribuição da criticidade a partir dos valores reais da carteira. A cobertura de visitas usa os mesmos dados do painel anterior. Tabelas permitem rolagem no celular e foco pelo teclado. As funções de acesso, usuários, importações, acompanhamento, fornecedores e NPS permanecem as mesmas.
 
+Nas telas da operação, o link **Portal** aparece logo abaixo de **Sair**, no computador e no celular. Ele abre `/` na mesma aba, retornando à página inicial do Edson Oficina, e preserva a sessão do OperaFrota. **Sair** continua executando o logout por POST com CSRF.
+
 Ícones, estilos e o script de tema são locais. O acesso permite scripts somente da própria origem pela CSP, sem scripts inline ou CDN. A mudança visual não altera as regras de confirmação de e-mail, sessão ou carteira. O novo layout fica restrito aos arquivos da integração OperaFrota.
 
 ## Filtros sincronizados

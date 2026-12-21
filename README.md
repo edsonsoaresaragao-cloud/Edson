@@ -73,6 +73,8 @@ A importação ao vivo não foi validada sem uma chave real. Credenciais não de
 
 ## Validação
 
+O ESLint verifica o código próprio do portal e os scripts da integração OperaFrota. Arquivos gerados em `.cache/` e bibliotecas distribuídas em `integrations/operafrota/project/static/vendor/` ficam fora dessa análise, assim como `node_modules/`.
+
 Com PostgreSQL, armazenamento, web e worker ativos:
 
 ```bash

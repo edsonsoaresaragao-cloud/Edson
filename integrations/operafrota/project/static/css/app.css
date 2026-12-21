@@ -4,10 +4,13 @@ body { font-size: 14px; line-height: 1.5; }
 .workspace-top { display: flex; align-items: center; justify-content: space-between; gap: 20px; max-width: 1640px; margin: auto; padding: 23px 32px 21px; }
 .workspace-tools { display: flex; align-items: center; gap: 18px; }
 .workspace-tools form { margin: 0; }
+.workspace-actions { display: flex; flex-direction: column; align-items: stretch; gap: 6px; flex-shrink: 0; }
+.workspace-actions .logout-button { width: 100%; }
 .workspace-user { display: inline-flex; align-items: center; gap: 9px; color: var(--header-muted); font-size: 12px; max-width: 220px; }
 .workspace-user span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.logout-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; background: transparent; border: 1px solid #ffffff66; border-radius: 8px; padding: 8px 12px; color: #fff; font-size: 12px; font-weight: 650; }
-.logout-button:hover { background: #ffffff20; }
+.logout-button, .portal-link { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; background: transparent; border: 1px solid #ffffff66; border-radius: 8px; padding: 8px 12px; color: #fff; font-size: 12px; font-weight: 650; }
+.portal-link { text-decoration: none; }
+.logout-button:hover, .portal-link:hover { background: #ffffff20; color: #fff; }
 .logout-button .icon { width: 17px; height: 17px; }
 .workspace-nav { display: flex; gap: 6px; padding: 0 32px; max-width: 1640px; margin: auto; overflow-x: auto; scrollbar-width: thin; scrollbar-color: #6bba7e transparent; }
 .workspace-nav-link { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 49px; padding: 12px 23px; border: 1px solid transparent; border-bottom: 0; border-radius: 9px 9px 0 0; color: #e4f3e5; text-decoration: none; font-size: 12px; font-weight: 650; white-space: nowrap; }
@@ -167,9 +170,9 @@ a.card:hover { border-color: var(--accent-text); background: var(--surface-raise
   .workspace-footer { width: calc(100% - 40px); }
 }
 @media (max-width: 600px) {
-  .workspace-top { padding: 18px 16px; gap: 8px; }
-  .workspace-tools { gap: 7px; }
-  .logout-button { min-height: 44px; padding: 9px 11px; }
+  .workspace-top { padding: 18px 16px; gap: 8px; flex-wrap: wrap; }
+  .workspace-tools { gap: 7px; margin-left: auto; }
+  .logout-button, .portal-link { min-height: 44px; padding: 9px 11px; }
   .logout-button span { display: none; }
   .workspace-nav { padding: 0 12px; gap: 3px; }
   .workspace-nav-link { padding: 12px 14px; font-size: 11px; }
