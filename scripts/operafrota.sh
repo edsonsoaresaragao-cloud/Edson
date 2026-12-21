@@ -17,6 +17,7 @@ case "${1:-help}" in
     # Back up the private database before additive Django migrations.
     compose run --rm --no-deps operafrota python -c 'import sqlite3,pathlib,datetime; p=pathlib.Path("/data/db.sqlite3"); backup=p.with_name("before-migrate-"+datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%S%f")+".sqlite3"); source=sqlite3.connect(p.as_uri()+"?mode=ro",uri=True) if p.exists() else None; target=sqlite3.connect(backup) if source else None; source.backup(target) if source else None; target.close() if target else None; source.close() if source else None'
     compose run --rm --no-deps operafrota python -m django migrate --noinput
+    compose run --rm --no-deps operafrota python -m django operafrota_refresh_bases
     compose up -d --wait --force-recreate operafrota
     compose run --rm --no-deps proxy caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
     touch .cache/hostinger/operafrota.enabled

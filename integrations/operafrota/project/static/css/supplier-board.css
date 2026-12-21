@@ -1,14 +1,12 @@
 .board-filter-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; align-items: end; gap: 14px; }
 .board-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin: 22px 0; }
-.board-comparison { font-size: 11px; gap: 10px; margin-bottom: 28px; }
-.board-comparison p { margin: 0; }
-.board-base-dates { display: flex; flex-wrap: wrap; gap: 8px 20px; color: var(--muted); }
 .board-region { margin: 28px 0; }
 .board-region-heading { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px 16px; margin-bottom: 14px; }
 .board-region-heading h2 { margin: 0; font-size: 20px; }
 .board-region-heading > span, .board-branch-heading > span { color: var(--muted); font-size: 11px; }
 .board-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; align-items: start; }
 .board-branch { overflow: hidden; }
+.board-branch[data-branch="CENTRO DE MANUTENÇÃO"] { grid-column: 1 / -1; }
 .board-branch-heading { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 12px; padding: 16px; border-bottom: 1px solid var(--line); }
 .board-branch-heading h3 { margin: 0; font-size: 14px; }
 .board-table { min-width: 640px; }

@@ -206,6 +206,7 @@ def network_import(request):
                     ).strip()
                     supplier.owner_source_name = source_owner
                     supplier.last_network_sync = timezone.now()
+                    supplier.activity_branch_synced_at = supplier.last_network_sync
                     if not supplier.owner_manual:
                         supplier.owner = _match_user(source_owner, candidates)
                         if supplier.owner is None and source_owner == "Giancarlo Nunes":
