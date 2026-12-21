@@ -73,6 +73,8 @@ class Episode(SoftDelete):
     )
     bi_last_sync = models.DateTimeField(null=True, blank=True)
     bi_present = models.BooleanField(default=True, db_index=True)
+    bi_vehicle_status = models.CharField(max_length=3, blank=True)
+    bi_tow = models.BooleanField(null=True, blank=True)
     segment_detail = models.CharField(max_length=80, blank=True)
     odometer = models.PositiveIntegerField(null=True, blank=True)
     service_order_type = models.CharField(max_length=80, blank=True)

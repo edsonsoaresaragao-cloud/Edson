@@ -10,5 +10,6 @@ class Command(BaseCommand):
         result = refresh_saved_bases()
         self.stdout.write(
             f"Bases recuperadas: {result['restored']}; ramos atualizados: {result['branches']}; "
-            f"bases sem arquivo compatível: {result['unavailable']}."
+            f"bases sem arquivo compatível: {result['unavailable']}; "
+            f"dados de veículos atualizados: {result['vehicle_details']}."
         )

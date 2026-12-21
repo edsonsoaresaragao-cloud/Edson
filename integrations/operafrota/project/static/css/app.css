@@ -140,6 +140,8 @@ a.card:hover { border-color: var(--accent-text); background: var(--surface-raise
 .monitor-icon-yellow { background: var(--warning-bg); color: var(--warning); border: 1px solid var(--warning); }
 .plate-link { color: var(--link); text-decoration: none; letter-spacing: .3px; }
 .plate-link:hover { text-decoration: underline; }
+.vehicle-model { white-space: nowrap; }
+.vehicle-tags { display: flex; flex-wrap: nowrap; width: max-content; align-items: center; gap: 4px; margin-top: 3px; }
 .timeline { border-left: 3px solid var(--accent); }
 .alert { --bs-alert-color: var(--ink); --bs-alert-bg: var(--surface-raised); --bs-alert-border-color: var(--line); font-size: 12px; border-radius: 8px; }
 .alert-warning { --bs-alert-color: var(--warning); --bs-alert-bg: var(--warning-bg); --bs-alert-border-color: var(--warning); }

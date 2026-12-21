@@ -8,12 +8,13 @@ from django.db import transaction
 from django.core.exceptions import ValidationError
 from django.utils import timezone
 
-from tracking.models import DailySnapshot, DailySnapshotItem
+from tracking.models import DailySnapshot, DailySnapshotItem, Episode
 from vehicles.branches import activity_column, update_activity_branch
 from vehicles.models import Region, Supplier
 from .models import ImportJob
 from .services import FIELDS, _actual_segment, _open, _tax, _val
 from vehicles.validators import normalize_plate
+from .vehicle_details import detail_columns, read_vehicle_details
 
 
 def read_confirmed_job(job):
@@ -25,9 +26,11 @@ def read_confirmed_job(job):
             raise ValueError("Cabeçalho incompatível.")
         fields = FIELDS[job.segment]
         branch_column = activity_column(index)
+        vehicle_columns = detail_columns(index)
         ignored = {error.get("row") for error in job.summary.get("errors", [])}
         rows = {"GF": {}, "MEOO": {}, "RAC": {}}
         branches = {}
+        vehicle_details = {"GF": {}, "MEOO": {}, "RAC": {}}
         for number, row in enumerate(
             ws.iter_rows(min_row=header + 1, values_only=True), header + 1
         ):
@@ -46,6 +49,9 @@ def read_confirmed_job(job):
             if tax == "00000000000000":
                 tax = ""
             rows[segment][plate, order] = (region, tax)
+            vehicle_details[segment][plate, order] = read_vehicle_details(
+                row, vehicle_columns
+            )
             if branch_column and tax:
                 branch = str(_val(row, index, branch_column)).strip()
                 if branch:
@@ -55,7 +61,12 @@ def read_confirmed_job(job):
             if job.segment == "RAC"
             else (["GF", "MEOO"] if rows["MEOO"] else ["GF"])
         )
-        return {"rows": rows, "branches": branches, "segments": segments}
+        return {
+            "rows": rows,
+            "branches": branches,
+            "segments": segments,
+            "vehicle_details": vehicle_details,
+        }
     finally:
         wb.close()
 
@@ -92,10 +103,53 @@ def restore_attribution(snapshot, records):
     return True
 
 
+@transaction.atomic
+def refresh_active_vehicle_details(job, data):
+    models = {}
+    for segment in data["segments"]:
+        for (plate, _), details in data["vehicle_details"][segment].items():
+            if details["model"]:
+                models[segment, plate] = details["model"]
+    updated = 0
+    episodes = Episode.objects.filter(
+        bi_present=True,
+        closed_at__isnull=True,
+        bi_last_sync=job.confirmed_at,
+        vehicle__segment__in=data["segments"],
+        vehicle__is_deleted=False,
+    ).select_related("vehicle", "region", "supplier")
+    for episode in episodes:
+        segment = episode.vehicle.segment
+        key = (episode.vehicle.plate, episode.service_order)
+        source = data["rows"][segment].get(key)
+        if source != (
+            episode.region.code,
+            episode.supplier.tax_id if episode.supplier else "",
+        ):
+            continue
+        details = data["vehicle_details"][segment][key]
+        fields = [
+            name
+            for name in ("bi_vehicle_status", "bi_tow")
+            if getattr(episode, name) != details[name]
+        ]
+        for name in fields:
+            setattr(episode, name, details[name])
+        if fields:
+            episode.save(update_fields=fields)
+        model = models.get((segment, episode.vehicle.plate))
+        model_changed = bool(model and model != episode.vehicle.model)
+        if model_changed:
+            episode.vehicle.model = model
+            episode.vehicle.save(update_fields=["model", "updated_at"])
+        updated += int(bool(fields) or model_changed)
+    return updated
+
+
 def refresh_saved_bases():
     now = timezone.now()
     today = timezone.localdate()
-    result = {"restored": 0, "branches": 0, "unavailable": 0}
+    result = {"restored": 0, "branches": 0, "unavailable": 0, "vehicle_details": 0}
     cache = {}
 
     def read(job):
@@ -148,6 +202,7 @@ def refresh_saved_bases():
         data = read(job)
         if data is None:
             continue
+        result["vehicle_details"] += refresh_active_vehicle_details(job, data)
         for supplier in Supplier.objects.filter(tax_id__in=data["branches"]):
             result["branches"] += int(
                 update_activity_branch(
