@@ -1,15 +1,16 @@
 import csv
 from django.contrib.auth.decorators import login_required, permission_required
 from django.core.paginator import Paginator
-from django.db.models import Count, Q
+from django.db.models import Count, OuterRef, Q, Subquery
 from django.http import HttpResponse
 from django.shortcuts import render, redirect
 from .forms import VehicleForm
 from tracking.monitoring import monitoring_state
+from tracking.models import Update
 from accounts.access import visible_episodes
 from .technicians import with_technician_names
 from .ordering import order_by_supplier
-from .filtering import apply_episode_filters, operation_filter_context
+from .filtering import apply_episode_filters, operation_filter_context, search_text
 from .segments import segment_label
 
 
@@ -61,9 +62,23 @@ def list_episodes(request):
         if filter_context["supplier_q"]
         else None
     )
+    latest_comment = Update.objects.filter(episode_id=OuterRef("pk")).order_by(
+        "-created_at", "-pk"
+    )
+    episodes = episodes.annotate(
+        latest_monitoring_comment=Subquery(latest_comment.values("comment")[:1])
+    )
     page = Paginator(episodes, 25).get_page(request.GET.get("page"))
     for e in page.object_list:
         e.monitoring_state = monitoring_state(e)
+        if search_text(e.status.name).strip() == "pecas":
+            comment = e.latest_monitoring_comment
+            description = (
+                "Nenhuma atualização registrada."
+                if comment is None
+                else (comment.strip() or "Última atualização sem descrição.")
+            )
+            e.parts_history_tooltip = f"Último monitoramento\n{description}"
     return render(
         request,
         "vehicles/list.html",
