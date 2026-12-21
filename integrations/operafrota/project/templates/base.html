@@ -24,7 +24,7 @@
       <span class="workspace-user">{% include 'corporate_access/components/icon.html' with name='user' %}<span>{{ user.get_full_name|default:user.username }}</span></span>
       <div class="workspace-actions">
         <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="logout-button" type="submit" aria-label="Sair">{% include 'corporate_access/components/icon.html' with name='logout' %}<span>Sair</span></button></form>
-        <a class="portal-link" href="/">Portal</a>
+        <a class="portal-link" href="/">Portal Inicial</a>
       </div>
     </div>
   </div>

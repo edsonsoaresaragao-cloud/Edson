@@ -112,6 +112,9 @@ class AdministratorRoleTests(TestCase):
         self.assertRedirects(response, "/")
         dashboard = self.client.get("/")
         self.assertContains(dashboard, "<span>Administração</span>")
+        self.assertContains(
+            dashboard, '<a class="portal-link" href="/">Portal Inicial</a>', html=True
+        )
         self.assertTrue(dashboard.context["can_administer_operafrota"])
         self.assertEqual(dashboard.context["total"], 1)
         for path in self.paths():
