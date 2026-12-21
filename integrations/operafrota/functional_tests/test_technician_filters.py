@@ -9,6 +9,7 @@ from django.contrib.auth.models import Permission
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.html import strip_tags
 
 from corporate_access.models import CorporateIdentity
 from suppliers.models import NPSSnapshot, SupplierVisit
@@ -261,3 +262,94 @@ class TechnicianFilterTests(TestCase):
             self.assertEqual(values["tecnico"], [TECHNICIAN])
             self.assertEqual(values["regiao"], [str(self.north.pk)])
             self.assertEqual(values["segmento"], ["GF"])
+
+    def test_supplier_plate_total_is_unique_and_independent_of_pagination(self):
+        for index in range(26):
+            self.episode("CNT" + str(index).zfill(4), self.supplier_a)
+        duplicate = Episode.objects.get(pk=self.a1.pk)
+        duplicate.pk = None
+        duplicate.service_order = "SS-REPETIDA"
+        duplicate.bi_idle_days = 999
+        duplicate.save()
+        for number in (1, 2):
+            with self.subTest(page=number):
+                response = self.client.get(
+                    "/veiculos/", {"fornecedor": self.supplier_a.tax_id, "page": number}
+                )
+                self.assertEqual(response.context["page"].number, number)
+                self.assertEqual(response.context["page"].paginator.count, 28)
+                self.assertEqual(response.context["filtered_plate_count"], 27)
+                text = " ".join(strip_tags(response.content.decode()).split())
+                self.assertIn("27 placas encontradas", text)
+
+    def test_supplier_plate_total_combines_inherited_filters_and_search(self):
+        south = self.episode("CNT1001", self.supplier_a, region=self.south)
+        self.episode("CNT1002", self.supplier_a, segment="RAC")
+        cases = [
+            ({}, 3),
+            ({"regiao": self.north.pk}, 2),
+            ({"regiao": self.south.pk}, 1),
+            ({"segmento": "GF"}, 2),
+            ({"regiao": self.north.pk, "tecnico": TECHNICIAN, "segmento": "GF"}, 1),
+            ({"regiao": self.north.pk, "tecnico": TECHNICIAN, "segmento": "RAC"}, 1),
+            ({"tecnico": OTHER}, 0),
+            ({"q": south.service_order}, 1),
+            ({"q": "SEM-RESULTADO"}, 0),
+            ({"regiao": self.north.pk, "q": south.service_order}, 0),
+            ({"regiao": "invalida"}, 0),
+            ({"segmento": "invalido"}, 0),
+        ]
+        for filters, expected in cases:
+            with self.subTest(filters=filters):
+                response = self.client.get(
+                    "/veiculos/", {"fornecedor": self.supplier_a.tax_id, **filters}
+                )
+                self.assertEqual(response.context["filtered_plate_count"], expected)
+                self.assertContains(response, "data-supplier-plate-count")
+
+    def test_supplier_plate_total_accepts_name_and_formatted_cnpj(self):
+        for value in (
+            self.supplier_a.display_name, "Agata Centro", "11.111.111/1111-11"
+        ):
+            with self.subTest(supplier=value):
+                response = self.client.get("/veiculos/", {"fornecedor": value})
+                self.assertEqual(response.context["filtered_plate_count"], 1)
+                text = " ".join(strip_tags(response.content.decode()).split())
+                self.assertIn("1 placa encontrada", text)
+        response = self.client.get("/veiculos/", {"fornecedor": "Oficina Agata"})
+        self.assertEqual(response.context["filtered_plate_count"], 2)
+
+    def test_supplier_plate_total_does_not_reveal_foreign_portfolios(self):
+        self.client.force_login(self.owner)
+        own = self.client.get("/veiculos/", {"fornecedor": self.supplier_a.tax_id})
+        self.assertEqual(own.context["filtered_plate_count"], 1)
+        for value in (self.supplier_b.tax_id, "9" * 14, "Fornecedor inexistente"):
+            with self.subTest(supplier=value):
+                response = self.client.get("/veiculos/", {"fornecedor": value})
+                self.assertEqual(response.context["filtered_plate_count"], 0)
+                self.assertEqual(response.context["page"].paginator.count, 0)
+                text = " ".join(strip_tags(response.content.decode()).split())
+                self.assertIn("0 placas encontradas", text)
+                self.assertNotContains(response, self.supplier_b.display_name)
+
+    def test_supplier_plate_total_follows_the_lists_closed_and_deleted_scope(self):
+        closed = self.episode("CLS1001", self.supplier_a)
+        closed.closed_at = timezone.now()
+        closed.save(update_fields=["closed_at"])
+        deleted = self.episode("DEL1001", self.supplier_a)
+        deleted.is_deleted = True
+        deleted.save(update_fields=["is_deleted"])
+        for filters, expected in (({}, 1), ({"finalizada": "1"}, 2)):
+            with self.subTest(filters=filters):
+                response = self.client.get(
+                    "/veiculos/", {"fornecedor": self.supplier_a.tax_id, **filters}
+                )
+                self.assertEqual(response.context["filtered_plate_count"], expected)
+                self.assertEqual(response.context["page"].paginator.count, expected)
+
+    def test_supplier_plate_total_is_hidden_without_a_supplier_search(self):
+        for filters in ({}, {"fornecedor": " \t "}):
+            with self.subTest(filters=filters):
+                response = self.client.get("/veiculos/", filters)
+                self.assertIsNone(response.context["filtered_plate_count"])
+                self.assertNotContains(response, "data-supplier-plate-count")

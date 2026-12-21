@@ -1,6 +1,7 @@
 import csv
 from django.contrib.auth.decorators import login_required, permission_required
 from django.core.paginator import Paginator
+from django.db.models import Count
 from django.http import HttpResponse
 from django.shortcuts import render, redirect
 from .forms import VehicleForm
@@ -32,7 +33,13 @@ def filtered(request, qs=None):
 def list_episodes(request):
     scope = monitoring_scope(request.user, request.GET.get("finalizada") == "1")
     filter_context = operation_filter_context(scope, request.GET)
-    page = Paginator(filtered(request, scope), 25).get_page(request.GET.get("page"))
+    episodes = filtered(request, scope)
+    filtered_plate_count = (
+        episodes.aggregate(total=Count("vehicle__plate", distinct=True))["total"]
+        if filter_context["supplier_q"]
+        else None
+    )
+    page = Paginator(episodes, 25).get_page(request.GET.get("page"))
     for e in page.object_list:
         e.monitoring_state = monitoring_state(e)
     return render(
@@ -40,6 +47,7 @@ def list_episodes(request):
         "vehicles/list.html",
         {
             "page": page,
+            "filtered_plate_count": filtered_plate_count,
             **filter_context,
         },
     )
