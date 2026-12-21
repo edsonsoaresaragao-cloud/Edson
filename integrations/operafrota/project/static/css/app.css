@@ -143,6 +143,11 @@ a.card:hover { border-color: var(--accent-text); background: var(--surface-raise
 .vehicle-model { white-space: nowrap; }
 .vehicle-tags { display: flex; flex-wrap: nowrap; width: max-content; align-items: center; gap: 4px; margin-top: 3px; }
 .monitor-forecast-heading { display: flex; align-items: center; justify-content: space-between; gap: 18px; }
+.parts-history-trigger { border: 0; background: transparent; color: inherit; font: inherit; padding: 6px 0; text-align: left; text-decoration: underline dotted; text-underline-offset: 4px; cursor: help; }
+.parts-history-trigger:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 3px; }
+.parts-history-tooltip { --bs-tooltip-max-width: min(380px, calc(100vw - 24px)); --bs-tooltip-bg: var(--surface-raised); --bs-tooltip-color: var(--ink); --bs-tooltip-opacity: 1; }
+.parts-history-tooltip .tooltip-inner { border: 1px solid var(--accent-text); border-radius: 8px; padding: 12px 14px; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; max-height: min(280px, calc(100vh - 24px)); overflow-y: auto; box-shadow: 0 8px 24px #0003; font-size: 12px; line-height: 1.5; }
+@media (max-width: 600px) { .parts-history-trigger { min-height: 44px; } }
 .table thead th.monitor-forecast-cell { padding-top: 6px; padding-bottom: 6px; }
 .app-main .monitor-order-select { width: auto; min-width: 70px; min-height: 32px; padding: 4px 26px 4px 8px; font-size: 10px; cursor: pointer; }
 @media (max-width: 600px) { .app-main .monitor-order-select { min-height: 44px; } }
