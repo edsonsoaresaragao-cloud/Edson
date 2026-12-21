@@ -39,7 +39,11 @@ class VehicleDetailsTests(TestCase):
                 "CNPJ Fornecedor",
                 "Segmento",
             ]
-            + (headings or ["Modelo", "Situação", "REBOQUE"] if optional else [])
+            + (
+                headings or ["Modelo", "Situação", "Pendente Reboque"]
+                if optional
+                else []
+            )
         )
         for row in rows:
             sheet.append(row)
@@ -135,7 +139,7 @@ class VehicleDetailsTests(TestCase):
         self.confirm(
             self.upload(
                 [self.item(code=87.0, tow=True)],
-                headings=["Modelo Veículo", "SITUAÇÃO_DO_VEÍCULO", "REBOQUE"],
+                headings=["Modelo Veículo", "SITUAÇÃO_DO_VEÍCULO", "PENDENTE_REBOQUE"],
             )
         )
         episode = Episode.objects.get()
@@ -169,6 +173,65 @@ class VehicleDetailsTests(TestCase):
         self.assertContains(response, "&lt;img src=x")
         self.assertNotContains(response, "<img src=x")
         self.assertNotContains(response, "data-vehicle-status")
+
+    def test_pending_tow_column_controls_the_marker_even_with_conflicting_tow_column(
+        self,
+    ):
+        rows = [
+            self.item(f"TST{index}A00", code=26, tow=other) + [pending]
+            for index, (other, pending) in enumerate(
+                [
+                    ("NÃO", "Sim"),
+                    ("SIM", "NÃO"),
+                    ("SIM", None),
+                ]
+            )
+        ]
+        self.confirm(
+            self.upload(
+                rows, headings=["Modelo", "Situação", "REBOQUE", "Pendente Reboque"]
+            )
+        )
+        values = list(
+            Episode.objects.order_by("vehicle__plate").values_list("bi_tow", flat=True)
+        )
+        self.assertEqual(values, [True, False, None])
+        self.assertContains(self.monitoring(), "data-vehicle-tow", count=1)
+        # Correct cached values from the current saved workbook as well.
+        Episode.objects.update(bi_tow=False)
+        refresh_saved_bases()
+        self.assertEqual(
+            list(
+                Episode.objects.order_by("vehicle__plate").values_list(
+                    "bi_tow", flat=True
+                )
+            ),
+            [True, False, None],
+        )
+
+    def test_generic_tow_column_does_not_mark_a_vehicle_without_pending_tow(self):
+        self.confirm(
+            self.upload(
+                [self.item(code=26, tow="SIM")],
+                headings=["Modelo", "Situação", "REBOQUE"],
+            )
+        )
+        self.assertIsNone(Episode.objects.get().bi_tow)
+        self.assertNotContains(self.monitoring(), "data-vehicle-tow")
+
+    def test_latest_confirmed_pending_tow_value_replaces_the_previous_sheet(self):
+        self.confirm(self.upload([self.item(code=26, tow="SIM")]))
+        current = self.upload(
+            [self.item(code=26, tow="NÃO")],
+            headings=["Modelo", "Situação", "PENDENTE_REBOQUE"],
+        )
+        self.confirm(current)
+        Episode.objects.update(bi_tow=True)
+        refresh_saved_bases()
+        episode = Episode.objects.get()
+        self.assertEqual(episode.bi_last_sync, current.confirmed_at)
+        self.assertFalse(episode.bi_tow)
+        self.assertNotContains(self.monitoring(), "data-vehicle-tow")
 
     def test_saved_current_file_restores_existing_metadata_without_touching_history(
         self,
