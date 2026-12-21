@@ -3,6 +3,7 @@
 from accounts.access import visible_episodes
 from tracking.models import DailySnapshot, DailySnapshotItem
 from vehicles.filtering import SEGMENTS, apply_episode_filters, filter_values
+from vehicles.segments import segment_label
 from vehicles.technicians import with_technician_names
 
 
@@ -94,6 +95,7 @@ def filtered_plate_history(user, params, current_plates):
         "history_bases": [
             {
                 "segment": segment,
+                "segment_label": segment_label(segment),
                 "previous": previous[segment].snapshot_date,
                 "current": pairs[segment][0].snapshot_date,
             }

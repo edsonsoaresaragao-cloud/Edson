@@ -2,6 +2,7 @@ from django.db import models
 from django.conf import settings
 from django.core.validators import RegexValidator
 from .validators import normalize_plate
+from .segments import SEGMENT_LABELS
 
 
 class ActiveManager(models.Manager):
@@ -83,7 +84,7 @@ class Supplier(SoftDelete):
 class Vehicle(SoftDelete):
     class Segment(models.TextChoices):
         GF = "GF", "GF"
-        MEOO = "MEOO", "MEOO"
+        MEOO = "MEOO", SEGMENT_LABELS["MEOO"]
         RAC = "RAC", "RAC"
 
     plate = models.CharField(max_length=7, unique=True, db_index=True)
