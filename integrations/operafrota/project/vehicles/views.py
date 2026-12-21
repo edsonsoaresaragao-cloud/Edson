@@ -16,7 +16,7 @@ def monitoring_scope(user, include_closed=False):
         "vehicle", "supplier", "supplier__owner", "assigned_to", "status", "region"
     )
     if not include_closed:
-        qs = qs.filter(closed_at__isnull=True)
+        qs = qs.filter(closed_at__isnull=True, bi_present=True)
     return qs
 
 
