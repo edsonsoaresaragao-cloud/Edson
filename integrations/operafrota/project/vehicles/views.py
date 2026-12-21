@@ -1,9 +1,13 @@
 import csv
+from datetime import datetime, time, timedelta
+from urllib.parse import urlencode
+
 from django.contrib.auth.decorators import login_required, permission_required
 from django.core.paginator import Paginator
 from django.db.models import Count, OuterRef, Q, Subquery
 from django.http import HttpResponse
 from django.shortcuts import render, redirect
+from django.utils import timezone
 from .forms import VehicleForm
 from tracking.monitoring import monitoring_state
 from tracking.models import Update
@@ -42,33 +46,35 @@ def filtered(request, qs=None):
     return episodes.order_by("-bi_idle_days", "vehicle__plate", "service_order", "pk")
 
 
-@login_required
-@permission_required("tracking.view_episode", raise_exception=True)
-def list_episodes(request):
-    scope = monitoring_scope(request.user, request.GET.get("finalizada") == "1")
-    filter_context = operation_filter_context(scope, request.GET)
-    episodes = filtered(request, scope)
-    counts = (
-        episodes.aggregate(
-            total=Count("vehicle__plate", distinct=True),
-            rac=Count(
-                "vehicle__plate", filter=Q(vehicle__segment="RAC"), distinct=True
-            ),
-            gf=Count("vehicle__plate", filter=Q(vehicle__segment="GF"), distinct=True),
-            subscription=Count(
-                "vehicle__plate", filter=Q(vehicle__segment="MEOO"), distinct=True
-            ),
-        )
-        if filter_context["supplier_q"]
-        else None
+def operation_query(params):
+    return urlencode(
+        {
+            key: params[key]
+            for key in ("q", "regiao", "tecnico", "fornecedor", "segmento", "ordem")
+            if params.get(key)
+        }
     )
+
+
+def plate_counts(episodes):
+    return episodes.aggregate(
+        total=Count("vehicle__plate", distinct=True),
+        rac=Count("vehicle__plate", filter=Q(vehicle__segment="RAC"), distinct=True),
+        gf=Count("vehicle__plate", filter=Q(vehicle__segment="GF"), distinct=True),
+        subscription=Count(
+            "vehicle__plate", filter=Q(vehicle__segment="MEOO"), distinct=True
+        ),
+    )
+
+
+def monitoring_page(episodes, params):
     latest_comment = Update.objects.filter(episode_id=OuterRef("pk")).order_by(
         "-created_at", "-pk"
     )
     episodes = episodes.annotate(
         latest_monitoring_comment=Subquery(latest_comment.values("comment")[:1])
     )
-    page = Paginator(episodes, 25).get_page(request.GET.get("page"))
+    page = Paginator(episodes, 25).get_page(params.get("page"))
     for e in page.object_list:
         e.monitoring_state = monitoring_state(e)
         if search_text(e.status.name).strip() == "pecas":
@@ -79,11 +85,23 @@ def list_episodes(request):
                 else (comment.strip() or "Última atualização sem descrição.")
             )
             e.parts_history_tooltip = f"Último monitoramento\n{description}"
+    return page
+
+
+@login_required
+@permission_required("tracking.view_episode", raise_exception=True)
+def list_episodes(request):
+    scope = monitoring_scope(request.user, request.GET.get("finalizada") == "1")
+    filter_context = operation_filter_context(scope, request.GET)
+    episodes = filtered(request, scope)
+    counts = plate_counts(episodes) if filter_context["supplier_q"] else None
     return render(
         request,
         "vehicles/list.html",
         {
-            "page": page,
+            "page": monitoring_page(episodes, request.GET),
+            "clear_filters_view": "vehicles:list",
+            "operation_query": operation_query(request.GET),
             "selected_order": monitoring_order(request.GET),
             "filtered_plate_count": counts["total"] if counts else None,
             "filtered_segment_counts": (
@@ -96,6 +114,53 @@ def list_episodes(request):
                 else {}
             ),
             **filter_context,
+        },
+    )
+
+
+@login_required
+@permission_required("tracking.view_episode", raise_exception=True)
+def deliveries_today(request):
+    today = timezone.localdate()
+    start = timezone.make_aware(datetime.combine(today, time.min))
+    end = timezone.make_aware(datetime.combine(today + timedelta(days=1), time.min))
+    scope = monitoring_scope(request.user).filter(
+        vehicle__is_deleted=False, expected_at__gte=start, expected_at__lt=end
+    )
+    episodes = apply_episode_filters(scope, request.GET)
+    # Keep the earliest matching delivery forecast when a plate has several SS.
+    first = episodes.filter(vehicle_id=OuterRef("vehicle_id")).order_by(
+        "expected_at", "pk"
+    )
+    episodes = episodes.filter(pk=Subquery(first.values("pk")[:1]))
+    order = monitoring_order(request.GET)
+    episodes = (
+        order_by_supplier(episodes, descending=order == "fornecedor_za")
+        if order
+        else episodes.order_by("expected_at", "vehicle__plate", "service_order", "pk")
+    )
+    counts = plate_counts(episodes)
+    return render(
+        request,
+        "vehicles/deliveries.html",
+        {
+            "page": monitoring_page(episodes, request.GET),
+            "delivery_date": today,
+            "delivery_counts": counts,
+            "delivery_cards": [
+                {"key": "total", "label": "Total de placas", "count": counts["total"]},
+                {"key": "RAC", "label": "RAC", "count": counts["rac"]},
+                {"key": "GF", "label": "GF", "count": counts["gf"]},
+                {
+                    "key": "ASSINATURA",
+                    "label": segment_label("MEOO"),
+                    "count": counts["subscription"],
+                },
+            ],
+            "clear_filters_view": "vehicles:deliveries",
+            "operation_query": operation_query(request.GET),
+            "selected_order": order,
+            **operation_filter_context(scope, request.GET),
         },
     )
 
