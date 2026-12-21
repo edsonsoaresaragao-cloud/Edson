@@ -7,7 +7,8 @@ from django.shortcuts import render, redirect
 from .forms import VehicleForm
 from tracking.monitoring import monitoring_state
 from accounts.access import visible_episodes
-from .technicians import order_by_technician, with_technician_names
+from .technicians import with_technician_names
+from .ordering import order_by_supplier
 from .filtering import apply_episode_filters, operation_filter_context
 from .segments import segment_label
 
@@ -23,7 +24,11 @@ def monitoring_scope(user, include_closed=False):
 
 def monitoring_order(params):
     value = params.get("ordem", "").strip()
-    return value if value in ("responsavel_az", "responsavel_za") else ""
+    value = {
+        "responsavel_az": "fornecedor_az",
+        "responsavel_za": "fornecedor_za",
+    }.get(value, value)
+    return value if value in ("fornecedor_az", "fornecedor_za") else ""
 
 
 def filtered(request, qs=None):
@@ -32,7 +37,7 @@ def filtered(request, qs=None):
     episodes = apply_episode_filters(qs, request.GET)
     order = monitoring_order(request.GET)
     if order:
-        return order_by_technician(episodes, descending=order == "responsavel_za")
+        return order_by_supplier(episodes, descending=order == "fornecedor_za")
     return episodes.order_by("-bi_idle_days", "vehicle__plate", "service_order", "pk")
 
 

@@ -16,16 +16,18 @@ class MonitoringOrderTests(TestCase):
     def setUp(self):
         fixtures.TechnicianFilterTests.setUp(self)
         self.alvaro_supplier = self.supplier(
-            "6", "Oficina Álvaro", source="Álvaro Ribeiro"
+            "6", "Álvaro Auto Center", source="zeca Alves"
         )
+        self.alvaro_supplier.legal_name = "ZZZ Razão Social"
+        self.alvaro_supplier.save()
         self.alvaro = self.episode("ALV1A11", self.alvaro_supplier)
         self.alvaro.bi_idle_days = 1
         self.alvaro.save()
-        bruno = self.supplier("7", "Oficina Bruno", source="bruno Melo")
+        bruno = self.supplier("7", "bravo Auto", source="bruno Melo")
         self.episode("BRU1A11", bruno)
-        erica = self.supplier("8", "Oficina Érica", source="Érica Souza")
+        erica = self.supplier("8", "Érica Veículos", source="Érica Souza")
         self.episode("ERI1A11", erica)
-        zeca = self.supplier("9", "Oficina Zeca", source="zeca Alves")
+        zeca = self.supplier("9", "zeca Auto", source="Álvaro Ribeiro")
         self.zeca = self.episode("ZEC1A11", zeca)
         self.zeca.bi_idle_days = 999
         self.zeca.save()
@@ -35,47 +37,63 @@ class MonitoringOrderTests(TestCase):
         self.assertEqual(response.status_code, 200)
         return response
 
-    def test_az_and_za_use_displayed_owner_names_with_accents_and_case(self):
+    def test_az_and_za_use_displayed_suppliers_not_owner_or_legal_names(self):
         expected = [
-            "Álvaro Ribeiro",
-            "bruno Melo",
-            "Camila da Rede",
-            "Equipe #4",
-            "Érica Souza",
-            "Sem responsável",
-            "Técnica Ágata",
-            "Técnica Ágata",
-            "Técnico Beto",
-            "zeca Alves",
+            "Álvaro Auto Center",
+            "bravo Auto",
+            "Érica Veículos",
+            "Oficina Ágata Centro",
+            "Oficina Ágata Sul",
+            "Oficina Beto",
+            "Oficina da Rede",
+            "Oficina Equipe",
+            "zeca Auto",
         ]
         for order, names in (
-            ("responsavel_az", expected),
-            ("responsavel_za", list(reversed(expected))),
+            ("fornecedor_az", expected),
+            ("fornecedor_za", list(reversed(expected))),
         ):
             with self.subTest(order=order):
                 response = self.monitoring(ordem=order)
                 self.assertEqual(
-                    [episode.technician_name for episode in response.context["page"]],
-                    names,
+                    [
+                        str(episode.supplier) if episode.supplier else "-"
+                        for episode in response.context["page"]
+                    ],
+                    names + ["-"],
                 )
                 self.assertEqual(response.context["selected_order"], order)
+
+    def test_previous_sort_links_use_the_corrected_supplier_order(self):
+        for old, new in (
+            ("responsavel_az", "fornecedor_az"),
+            ("responsavel_za", "fornecedor_za"),
+        ):
+            with self.subTest(old=old):
+                previous = self.monitoring(ordem=old)
+                current = self.monitoring(ordem=new)
+                self.assertEqual(previous.context["selected_order"], new)
+                self.assertEqual(
+                    [episode.pk for episode in previous.context["page"]],
+                    [episode.pk for episode in current.context["page"]],
+                )
 
     def test_sort_is_global_before_pagination_stable_and_shared_with_csv(self):
         for index in range(26):
             episode = self.episode("AZA" + str(index).zfill(4), self.alvaro_supplier)
             episode.bi_idle_days = 1
             episode.save()
-        params = {"ordem": "responsavel_az"}
+        params = {"ordem": "fornecedor_az"}
         first = self.monitoring(**params)
         second = self.monitoring(**params, page=2)
         self.assertEqual(first.context["page"].paginator.count, 36)
         self.assertEqual(
-            {episode.technician_name for episode in first.context["page"]},
-            {"Álvaro Ribeiro"},
+            {str(episode.supplier) for episode in first.context["page"]},
+            {"Álvaro Auto Center"},
         )
         self.assertEqual(
-            [episode.technician_name for episode in second.context["page"]][:2],
-            ["Álvaro Ribeiro", "Álvaro Ribeiro"],
+            [str(episode.supplier) for episode in second.context["page"]][:2],
+            ["Álvaro Auto Center", "Álvaro Auto Center"],
         )
         expected = [
             episode.vehicle.plate
@@ -100,7 +118,7 @@ class MonitoringOrderTests(TestCase):
         links = fixtures.LinkCollector(first.content.decode()).links
         next_link = next(link for link in links if "page=2" in link)
         self.assertEqual(
-            parse_qs(urlsplit(next_link).query)["ordem"], ["responsavel_az"]
+            parse_qs(urlsplit(next_link).query)["ordem"], ["fornecedor_az"]
         )
 
     def test_default_and_unknown_order_preserve_bi_priority(self):
@@ -109,12 +127,12 @@ class MonitoringOrderTests(TestCase):
                 response = self.monitoring(ordem=value)
                 self.assertEqual(response.context["page"][0].pk, self.zeca.pk)
                 self.assertEqual(response.context["selected_order"], "")
-        empty = self.monitoring(ordem="responsavel_az", q="SEM-RESULTADO")
+        empty = self.monitoring(ordem="fornecedor_az", q="SEM-RESULTADO")
         self.assertEqual(empty.context["page"].paginator.count, 0)
 
     def test_all_filter_values_and_the_selected_order_are_preserved(self):
         params = {
-            "ordem": "responsavel_za",
+            "ordem": "fornecedor_za",
             "q": self.a1.vehicle.plate,
             "regiao": str(self.north.pk),
             "tecnico": fixtures.TECHNICIAN,
@@ -136,17 +154,17 @@ class MonitoringOrderTests(TestCase):
 
     def test_sort_does_not_expand_the_authorized_or_current_portfolio(self):
         self.client.force_login(self.owner)
-        response = self.monitoring(ordem="responsavel_az")
+        response = self.monitoring(ordem="fornecedor_az")
         self.assertEqual(
             [episode.pk for episode in response.context["page"]],
-            [self.legacy.pk, self.a1.pk, self.a2.pk],
+            [self.a1.pk, self.a2.pk, self.legacy.pk],
         )
-        self.assertNotContains(response, "Álvaro Ribeiro")
+        self.assertNotContains(response, "Álvaro Auto Center")
         self.a1.bi_present = False
         self.a1.save()
         self.a2.closed_at = timezone.now()
         self.a2.save()
-        current = self.monitoring(ordem="responsavel_za")
+        current = self.monitoring(ordem="fornecedor_za")
         self.assertEqual(
             [episode.pk for episode in current.context["page"]], [self.legacy.pk]
         )
