@@ -1,7 +1,7 @@
 import csv
 from django.contrib.auth.decorators import login_required, permission_required
 from django.core.paginator import Paginator
-from django.db.models import Count
+from django.db.models import Count, Q
 from django.http import HttpResponse
 from django.shortcuts import render, redirect
 from .forms import VehicleForm
@@ -9,6 +9,7 @@ from tracking.monitoring import monitoring_state
 from accounts.access import visible_episodes
 from .technicians import with_technician_names
 from .filtering import apply_episode_filters, operation_filter_context
+from .segments import segment_label
 
 
 def monitoring_scope(user, include_closed=False):
@@ -34,8 +35,15 @@ def list_episodes(request):
     scope = monitoring_scope(request.user, request.GET.get("finalizada") == "1")
     filter_context = operation_filter_context(scope, request.GET)
     episodes = filtered(request, scope)
-    filtered_plate_count = (
-        episodes.aggregate(total=Count("vehicle__plate", distinct=True))["total"]
+    counts = (
+        episodes.aggregate(
+            total=Count("vehicle__plate", distinct=True),
+            rac=Count("vehicle__plate", filter=Q(vehicle__segment="RAC"), distinct=True),
+            gf=Count("vehicle__plate", filter=Q(vehicle__segment="GF"), distinct=True),
+            subscription=Count(
+                "vehicle__plate", filter=Q(vehicle__segment="MEOO"), distinct=True
+            ),
+        )
         if filter_context["supplier_q"]
         else None
     )
@@ -47,7 +55,16 @@ def list_episodes(request):
         "vehicles/list.html",
         {
             "page": page,
-            "filtered_plate_count": filtered_plate_count,
+            "filtered_plate_count": counts["total"] if counts else None,
+            "filtered_segment_counts": (
+                {
+                    "RAC": counts["rac"],
+                    "GF": counts["gf"],
+                    segment_label("MEOO"): counts["subscription"],
+                }
+                if counts
+                else {}
+            ),
             **filter_context,
         },
     )
@@ -93,7 +110,7 @@ def export_csv(request):
                 e.supplier or "",
                 e.operational_criticality,
                 e.bi_idle_days,
-                e.vehicle.segment,
+                e.vehicle.get_segment_display(),
                 monitoring_state(e),
             ]
         )

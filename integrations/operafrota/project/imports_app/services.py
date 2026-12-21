@@ -5,6 +5,7 @@ from openpyxl.utils.datetime import from_excel
 from django.db import transaction
 from django.utils import timezone
 from vehicles.validators import normalize_plate
+from vehicles.segments import normalize_segment, segment_label
 from vehicles.models import Vehicle, Region, Supplier
 from tracking.models import Episode, Stage, Status, DailySnapshot, DailySnapshotItem
 
@@ -70,6 +71,12 @@ def _header(ws, segment):
 def _val(row, idx, key, default=""):
     i = idx.get(key)
     return default if i is None or i >= len(row) or row[i] is None else row[i]
+
+
+def _actual_segment(segment, row, idx):
+    if segment == "GF" and normalize_segment(_val(row, idx, "Segmento")) == "MEOO":
+        return "MEOO"
+    return segment
 
 
 def _int(value):
@@ -146,7 +153,10 @@ def preview(job, sheet=None):
                         "row": number,
                         "plate": plate,
                         "ss": str(_val(row, idx, m["ss"])).strip(),
-                        "segment": job.segment,
+                        "segment": _actual_segment(job.segment, row, idx),
+                        "segment_label": segment_label(
+                            _actual_segment(job.segment, row, idx)
+                        ),
                         "region": str(_val(row, idx, m["region"])),
                         "stage": str(_val(row, idx, m["stage"])),
                         "supplier": str(_val(row, idx, m["supplier"])),
@@ -182,12 +192,7 @@ def confirm(job, sheet, user):
                 ss = str(_val(row, idx, m["ss"])).strip()
                 if not ss:
                     raise ValueError("SS vazia")
-                actual = segment
-                if (
-                    segment == "GF"
-                    and str(_val(row, idx, "Segmento")).strip().upper() == "MEOO"
-                ):
-                    actual = "MEOO"
+                actual = _actual_segment(segment, row, idx)
                 key = (plate, ss)
                 vehicle, _ = Vehicle.objects.get_or_create(
                     plate=plate,

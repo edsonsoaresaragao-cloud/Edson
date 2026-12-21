@@ -4,6 +4,7 @@ from django.db import models
 from django.db.models import Q
 from django.utils import timezone
 from vehicles.models import SoftDelete
+from vehicles.segments import SEGMENT_LABELS
 
 
 class Stage(SoftDelete):
@@ -200,7 +201,7 @@ class DailySnapshot(models.Model):
     segment = models.CharField(
         max_length=10,
         default="GF",
-        choices=[("GF", "GF"), ("MEOO", "MEOO"), ("RAC", "RAC")],
+        choices=list(SEGMENT_LABELS.items()),
         db_index=True,
     )
     snapshot_date = models.DateField(db_index=True)

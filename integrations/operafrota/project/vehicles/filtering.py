@@ -4,6 +4,7 @@ import re
 import unicodedata
 
 from django.db.models import Q
+from .segments import normalize_segment, segment_label
 
 FILTER_KEYS = ("regiao", "tecnico", "fornecedor", "segmento")
 SEGMENTS = {"GF": "Gestão de Frotas", "RAC": "Locação diária", "MEOO": "Assinatura"}
@@ -19,7 +20,7 @@ def search_text(value):
 
 def filter_values(params):
     values = {key: params.get(key, "").strip() for key in FILTER_KEYS}
-    values["segmento"] = values["segmento"].upper()
+    values["segmento"] = normalize_segment(values["segmento"])
     region = values["regiao"]
     if region.isascii() and region.isdecimal() and len(region) <= 19:
         values["regiao"] = str(int(region))
@@ -129,8 +130,8 @@ def build_filter_data(authorized_episodes, selected):
         if segment in SEGMENTS:
             fields["segmento"][segment] = {
                 "value": segment,
-                "text": segment,
-                "search": SEGMENTS[segment],
+                "text": segment_label(segment),
+                "search": f"{SEGMENTS[segment]} {segment}",
             }
         links.append([region, technician, supplier, segment])
     return {
