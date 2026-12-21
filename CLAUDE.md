@@ -4,6 +4,10 @@ Responda em português brasileiro. Este repositório contém o código do portal
 
 Leia também [AGENTS.md](AGENTS.md), [README.md](README.md) e, para conectar a conta ou preparar a sessão, [docs/CLAUDE_CODE.md](docs/CLAUDE_CODE.md). As instruções aqui são orientação do projeto, não uma concessão de credenciais da VPS.
 
+## Acesso ao site publicado
+
+O portal está em `https://edson-oficina.tech/` e o OperaFrota em `https://edson-oficina.tech/operafrota/`. Para a navegação administrativa autorizada, siga [docs/ACESSO_SITE_AGENTES.md](docs/ACESSO_SITE_AGENTES.md). O cliente `python3 scripts/site-access.py login --system both` usa as variáveis privadas `EDSON_PORTAL_EMAIL`, `EDSON_PORTAL_PASSWORD`, `OPERAFROTA_EMAIL` e `OPERAFROTA_PASSWORD`; não peça esses valores em mensagens. Confira o sucesso do comando antes de carregar os arquivos de sessão privados no Playwright. Não imprima nem envie os cookies ou as senhas. A conexão GitHub não autentica os painéis; liberação de rede e credenciais precisam estar configuradas no ambiente da sessão.
+
 ## Mapa do código
 
 | Área | Local |

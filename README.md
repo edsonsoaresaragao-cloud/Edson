@@ -96,6 +96,7 @@ npm run build
 ## Documentação
 
 - [Trabalhar no site inteiro com Claude Code na web](docs/CLAUDE_CODE.md)
+- [Acesso de Claude e Codex aos painéis do portal e do OperaFrota](docs/ACESSO_SITE_AGENTES.md)
 - [Implantação e operação na VPS](docs/DEPLOY.md)
 - [Manual do administrador](docs/ADMIN.md)
 - [Arquitetura, segurança e limitações](docs/ARCHITECTURE.md)

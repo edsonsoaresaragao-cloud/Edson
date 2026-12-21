@@ -13,6 +13,8 @@ O repositório [edsonsoaresaragao-cloud/Edson](https://github.com/edsonsoaresara
 
 Essa autorização concede acesso ao código completo desse repositório. Ela não concede SSH, painel Hostinger ou acesso ao banco de produção. A confirmação no GitHub precisa ser feita por você; um arquivo no repositório não instala o aplicativo na sua conta.
 
+Para o Claude e o Codex entrarem também nos **painéis administrativos do site e do OperaFrota**, siga [Acesso aos dois sistemas publicados](ACESSO_SITE_AGENTES.md). Esse guia inclui a liberação do domínio, os nomes dos segredos e um cliente de login com sessões privadas para o navegador.
+
 ## Primeiro pedido para o Claude
 
 Cole na tarefa do Claude Code:
