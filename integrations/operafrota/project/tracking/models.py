@@ -211,6 +211,7 @@ class DailySnapshot(models.Model):
     unchanged = models.PositiveIntegerField(default=0)
     returns = models.PositiveIntegerField(default=0)
     imported_at = models.DateTimeField(auto_now_add=True)
+    attribution_captured = models.BooleanField(default=False)
 
     class Meta:
         ordering = ["-snapshot_date"]
@@ -227,6 +228,12 @@ class DailySnapshotItem(models.Model):
     )
     plate = models.CharField(max_length=7)
     service_order = models.CharField(max_length=40)
+    region = models.ForeignKey(
+        "vehicles.Region", null=True, blank=True, on_delete=models.PROTECT
+    )
+    supplier = models.ForeignKey(
+        "vehicles.Supplier", null=True, blank=True, on_delete=models.PROTECT
+    )
     classification = models.CharField(
         max_length=12,
         choices=[("new", "Nova"), ("present", "Permaneceu"), ("return", "Retorno")],

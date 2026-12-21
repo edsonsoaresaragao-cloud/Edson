@@ -2,7 +2,7 @@
 {% block content %}
 <div class="page-head">
   <div><p class="eyebrow">OPERAÇÃO / ACOMPANHAMENTO</p><h1>Monitoramento</h1><p class="text-muted">Acompanhamento das placas improdutivas.</p></div>
-  <div><a class="btn btn-outline-success" href="{% url 'vehicles:export_csv' %}?{{ request.GET.urlencode }}">CSV</a><a class="btn btn-brand" href="{% url 'tracking:create' %}">+ Novo acompanhamento</a></div>
+  <div><a class="btn btn-outline-secondary" href="{% url 'suppliers:board' %}{% if selected_region %}?regiao={{ selected_region|urlencode }}{% endif %}">Placas por fornecedor</a><a class="btn btn-outline-success" href="{% url 'vehicles:export_csv' %}?{{ request.GET.urlencode }}">CSV</a><a class="btn btn-brand" href="{% url 'tracking:create' %}">+ Novo acompanhamento</a></div>
 </div>
 <form class="card filter-panel" data-operation-filters>
   {% if request.GET.finalizada == "1" %}<input type="hidden" name="finalizada" value="1">{% endif %}<div class="filter-title">{% include 'corporate_access/components/icon.html' with name='filter' %} Encontrar acompanhamentos</div>

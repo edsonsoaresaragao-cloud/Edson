@@ -7,6 +7,15 @@ from vehicles.models import Supplier
 from tracking.models import Episode
 from .forms import VisitForm, SupplierOwnerForm
 from accounts.access import visible_episodes, visible_suppliers
+from .board import supplier_board
+
+
+@login_required
+@permission_required("tracking.view_episode", raise_exception=True)
+def board(request):
+    return render(
+        request, "suppliers/board.html", supplier_board(request.user, request.GET)
+    )
 
 
 @login_required

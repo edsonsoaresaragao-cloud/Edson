@@ -180,6 +180,7 @@ def confirm(job, sheet, user):
         today = timezone.localdate()
         # GF files may include MEOO; keep each source segment independent.
         current = {"GF": set(), "MEOO": set(), "RAC": set()}
+        attribution = {segment: {} for segment in current}
         imported = updated = ignored = 0
         errors = []
         for number, row in enumerate(
@@ -273,6 +274,10 @@ def confirm(job, sheet, user):
                     ]
                 episode.save()
                 current[actual].add(key)
+                attribution[actual][key] = {
+                    "region_id": region.pk,
+                    "supplier_id": supplier.pk if supplier else None,
+                }
                 imported += int(created)
                 updated += int(not created)
             except Exception as exc:
@@ -306,6 +311,7 @@ def confirm(job, sheet, user):
                     "entries": len(keys - previous_keys),
                     "exits": len(previous_keys - keys),
                     "unchanged": len(keys & previous_keys),
+                    "attribution_captured": True,
                 },
             )
             snap.items.all().delete()
@@ -315,6 +321,7 @@ def confirm(job, sheet, user):
                         snapshot=snap,
                         plate=p,
                         service_order=ss,
+                        **attribution[seg][p, ss],
                         classification=(
                             "new" if (p, ss) not in previous_keys else "present"
                         ),
