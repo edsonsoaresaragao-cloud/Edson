@@ -97,11 +97,13 @@ class SupplierBoardTests(TestCase):
         )
         self.assertContains(response, "Ramo não informado")
         self.assertContains(response, "Sem fornecedor")
-        self.assertContains(response, "Sem comparação")
+        self.assertNotContains(response, "Movimentação entre bases")
+        self.assertNotContains(response, "Sem comparação")
+        self.assertContains(response, "Base anterior indisponível")
 
     def test_region_and_branch_filters_inherit_options_and_reject_invalid_values(self):
         north = self.report(regiao=str(self.north.pk), ramo=" MECANICA ")
-        self.assertEqual(north.context["selected_branch"], "mecanica")
+        self.assertEqual(north.context["selected_branch"], "oficina mecanica")
         self.assertEqual(north.context["total_plates"], 4)
         self.assertNotIn("funilaria/pintura", dict(north.context["branches"]))
         self.assertEqual(len(north.context["region_groups"]), 1)

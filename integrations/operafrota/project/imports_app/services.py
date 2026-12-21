@@ -6,6 +6,7 @@ from django.db import transaction
 from django.utils import timezone
 from vehicles.validators import normalize_plate
 from vehicles.segments import normalize_segment, segment_label
+from vehicles.branches import activity_column, update_activity_branch
 from vehicles.models import Vehicle, Region, Supplier
 from tracking.models import Episode, Stage, Status, DailySnapshot, DailySnapshotItem
 
@@ -176,6 +177,7 @@ def confirm(job, sheet, user):
             raise ValueError("Colunas obrigatórias ausentes: " + ", ".join(missing))
         segment = job.segment
         m = FIELDS[segment]
+        branch_column = activity_column(idx)
         now = timezone.now()
         today = timezone.localdate()
         # GF files may include MEOO; keep each source segment independent.
@@ -234,6 +236,10 @@ def confirm(job, sheet, user):
                         },
                     )
                     # Preserve network owner, manually assigned owner and existing supplier identity.
+                    if branch_column:
+                        update_activity_branch(
+                            supplier, str(_val(row, idx, branch_column)), now
+                        )
                 stage_name = str(_val(row, idx, m["stage"])).strip() or "SEM ETAPA"
                 stage, _ = Stage.objects.get_or_create(name=stage_name[:100])
                 status, _ = Status.objects.get_or_create(
@@ -350,6 +356,7 @@ def confirm(job, sheet, user):
         job.confirmed_at = now
         job.summary = {
             "segment": segment,
+            "segments": segments,
             "imported": imported,
             "updated": updated,
             "ignored": ignored,

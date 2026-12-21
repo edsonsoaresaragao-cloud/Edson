@@ -1,19 +1,17 @@
 """Authorized supplier/region stock and movements between confirmed daily bases."""
 
 from collections import defaultdict
+from django.utils import timezone
 
 from accounts.access import visible_episodes, visible_suppliers
 from tracking.models import DailySnapshot, DailySnapshotItem
 from vehicles.filtering import filter_values, search_text
+from vehicles.branches import branch_key, branch_label, branch_sort
 from vehicles.models import Region
 from vehicles.segments import SEGMENT_LABELS
 
 UNKNOWN_BRANCH = "Ramo não informado"
 UNKNOWN_REGION = "Sem região"
-
-
-def branch_key(value):
-    return search_text(" ".join(value.split())) or "__none__"
 
 
 def supplier_board(user, params):
@@ -58,7 +56,7 @@ def supplier_board(user, params):
                 "region": regions.get(region_id, UNKNOWN_REGION),
                 "supplier": supplier,
                 "name": supplier.display_name if supplier else "Sem fornecedor",
-                "branch": branch or UNKNOWN_BRANCH,
+                "branch": branch_label(branch),
                 "branch_key": branch_key(branch),
                 "plates": {segment: set() for segment in SEGMENT_LABELS},
                 "segments": set(),
@@ -80,7 +78,9 @@ def supplier_board(user, params):
 
     pairs = {
         segment: list(
-            DailySnapshot.objects.filter(segment=segment).order_by("-snapshot_date")[:2]
+            DailySnapshot.objects.filter(
+                segment=segment, snapshot_date__lte=timezone.localdate()
+            ).order_by("-snapshot_date")[:2]
         )
         for segment in SEGMENT_LABELS
     }
@@ -137,7 +137,7 @@ def supplier_board(user, params):
             for row in rows.values()
             if not selected_region or row["region_id"] == selected_region
         }.items(),
-        key=lambda item: item[1].casefold(),
+        key=lambda item: branch_sort(item[1]),
     )
     grouped = {}
     totals = {segment: set() for segment in SEGMENT_LABELS}
@@ -145,8 +145,9 @@ def supplier_board(user, params):
         rows.items(),
         key=lambda item: (
             item[1]["region"].casefold(),
-            item[1]["branch"].casefold(),
-            item[1]["name"].casefold(),
+            branch_sort(item[1]["branch"]),
+            -len(set().union(*item[1]["plates"].values())),
+            search_text(item[1]["name"]),
         ),
     ):
         if selected_region and row["region_id"] != selected_region:
@@ -222,7 +223,7 @@ def supplier_board(user, params):
         ],
         "all_branches": sorted(
             {row["branch_key"]: row["branch"] for row in rows.values()}.items(),
-            key=lambda item: item[1].casefold(),
+            key=lambda item: branch_sort(item[1]),
         ),
         "comparison_bases": [
             {

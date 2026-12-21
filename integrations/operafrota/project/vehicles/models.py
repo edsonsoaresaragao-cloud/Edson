@@ -57,6 +57,7 @@ class Supplier(SoftDelete):
     region = models.ForeignKey(Region, null=True, blank=True, on_delete=models.SET_NULL)
     network_status = models.CharField(max_length=30, blank=True)
     activity_branch = models.CharField(max_length=100, blank=True)
+    activity_branch_synced_at = models.DateTimeField(null=True, blank=True)
     capacity = models.DecimalField(
         max_digits=12, decimal_places=2, null=True, blank=True
     )
