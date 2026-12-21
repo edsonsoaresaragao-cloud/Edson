@@ -72,7 +72,7 @@ class SupplierBoardTests(TestCase):
                         supplier_id=supplier,
                     )
 
-    def test_counts_are_unique_current_plates_and_catalog_suppliers_keep_zero(self):
+    def test_counts_are_unique_current_plates_and_exclude_empty_suppliers(self):
         duplicate = Episode.objects.get(pk=self.a1.pk)
         duplicate.pk = None
         duplicate.service_order = "SECOND-SS"
@@ -92,9 +92,8 @@ class SupplierBoardTests(TestCase):
         self.assertEqual(
             response.context["segment_totals"], {"GF": 5, "ASSINATURA": 1, "RAC": 2}
         )
-        self.assertEqual(
-            self.records(response)[str(self.north.pk), empty.pk]["total"], 0
-        )
+        self.assertNotIn((str(self.north.pk), empty.pk), self.records(response))
+        self.assertNotContains(response, empty.display_name)
         self.assertContains(response, "Ramo não informado")
         self.assertContains(response, "Sem fornecedor")
         self.assertNotContains(response, "Movimentação entre bases")
@@ -121,20 +120,60 @@ class SupplierBoardTests(TestCase):
                 self.assertEqual(response.context["total_plates"], 0)
                 self.assertFalse(response.context["region_groups"])
 
-    def test_unknown_branch_and_missing_region_are_filterable(self):
+    def test_empty_supplier_without_region_does_not_create_a_region_option(self):
         empty = self.supplier("6", "Sem região cadastrada", self.owner)
         empty.region = None
         empty.save()
         response = self.report(regiao="none", ramo="__none__")
-        self.assertEqual(list(self.records(response)), [("none", empty.pk)])
+        self.assertFalse(self.records(response))
+        self.assertNotIn("none", dict(response.context["regions"]))
         self.assertEqual(response.context["total_plates"], 0)
 
-    def test_region_uses_the_plate_base_and_keeps_network_zero_rows(self):
+    def test_region_uses_the_current_plate_base(self):
         extra = self.episode("SUL0001", self.supplier_a, region=self.south)
         response = self.report(regiao=str(self.south.pk), ramo="mecanica")
         row = self.records(response)[str(self.south.pk), self.supplier_a.pk]
         self.assertEqual(row["total"], 1)
         self.assertEqual(row["plates"]["GF"], {extra.vehicle.plate})
+
+    def test_rows_with_only_subscription_or_rac_plates_remain_visible(self):
+        self.a1.bi_present = False
+        self.a1.save()
+        self.rac.bi_present = False
+        self.rac.save()
+        response = self.report()
+        row = self.records(response)[str(self.north.pk), self.supplier_a.pk]
+        self.assertEqual(row["counts"], {"GF": 0, "MEOO": 1, "RAC": 0})
+        self.assertEqual(row["total"], 1)
+        self.subscription.bi_present = False
+        self.subscription.save()
+        self.rac.bi_present = True
+        self.rac.save()
+        row = self.records(self.report())[str(self.north.pk), self.supplier_a.pk]
+        self.assertEqual(row["counts"], {"GF": 0, "MEOO": 0, "RAC": 1})
+
+    def test_historical_only_regions_and_branches_disappear_from_filter_lists(self):
+        from vehicles.models import Region
+
+        old_region = Region.objects.create(name="Região antiga", code="ANTIGA")
+        empty = self.supplier("6", "Fornecedor fora da base", self.owner)
+        empty.region = old_region
+        empty.activity_branch = "CHAVEIRO"
+        empty.save()
+        old = self.episode("OLD0001", empty, region=old_region)
+        previous = self.current_rows("GF")
+        old.bi_present = False
+        old.save()
+        self.bases(previous={"GF": previous})
+        response = self.report()
+        self.assertNotIn(str(old_region.pk), dict(response.context["regions"]))
+        self.assertNotIn("chaveiro", dict(response.context["branches"]))
+        self.assertNotIn("chaveiro", dict(response.context["all_branches"]))
+        self.assertNotContains(response, empty.display_name)
+        self.assertTrue(DailySnapshot.objects.filter(items__supplier=empty).exists())
+        stale = self.report(regiao=str(old_region.pk), ramo="CHAVEIRO")
+        self.assertFalse(stale.context["region_groups"])
+        self.assertEqual(stale.context["total_plates"], 0)
 
     def test_authorization_covers_rows_counts_options_and_snapshots(self):
         self.bases()
@@ -159,7 +198,7 @@ class SupplierBoardTests(TestCase):
         self.client.force_login(unauthorized)
         self.assertEqual(self.client.get(reverse("suppliers:board")).status_code, 403)
 
-    def test_daily_movements_distinguish_entries_exits_and_keep_departed_rows(self):
+    def test_current_rows_keep_movements_and_departed_suppliers_are_hidden(self):
         old = self.episode("OUT0001", self.supplier_a)
         previous = self.current_rows("GF")
         old.bi_present = False
@@ -174,9 +213,8 @@ class SupplierBoardTests(TestCase):
             rows[str(self.north.pk), self.supplier_a.pk]["movement"],
             {"added": 1, "removed": 1},
         )
-        departed = rows[str(self.north.pk), self.supplier_b.pk]
-        self.assertEqual(departed["total"], 0)
-        self.assertEqual(departed["movement"], {"added": 0, "removed": 1})
+        self.assertNotIn((str(self.north.pk), self.supplier_b.pk), rows)
+        self.assertNotContains(response, self.supplier_b.display_name)
         self.assertTrue(
             all(base["ready"] for base in response.context["comparison_bases"])
         )
