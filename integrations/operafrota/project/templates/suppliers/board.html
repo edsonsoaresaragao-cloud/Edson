@@ -1,0 +1,62 @@
+{% extends 'base.html' %}{% load static %}
+{% block title %}Placas por fornecedor | OperaFrota{% endblock %}
+{% block extra_styles %}
+<link rel="stylesheet" href="{% static 'vendor/tom-select/tom-select.min.css' %}">
+<link rel="stylesheet" href="{% static 'css/operation-filters.css' %}">
+<link rel="stylesheet" href="{% static 'css/supplier-board.css' %}">
+{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><p class="eyebrow">OPERAÇÃO / REDE DE ATENDIMENTO</p><h1>Placas por fornecedor</h1><p class="text-muted">Fornecedores por região e ramo de atividade, com as placas da base atual.</p></div>
+  <a class="btn btn-outline-secondary" href="{% url 'vehicles:list' %}">Monitoramento</a>
+</div>
+<form class="card filter-panel" data-supplier-board-filters>
+  <div class="filter-title">{% include 'corporate_access/components/icon.html' with name='filter' %} Filtrar a rede</div>
+  <div class="board-filter-grid">
+    <div class="filter-field"><label for="board-region">Região</label><select class="form-select" id="board-region" name="regiao"><option value="">Todas as regiões</option>{% if region_unavailable %}<option value="{{ selected_region }}" selected>Região indisponível</option>{% endif %}{% for value, label in regions %}<option value="{{ value }}" {% if selected_region == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+    <div class="filter-field"><label for="board-branch">Ramo de atividade</label><select class="form-select" id="board-branch" name="ramo"><option value="">Todos os ramos</option>{% if branch_unavailable %}<option value="{{ selected_branch }}" selected>Ramo indisponível</option>{% endif %}{% for value, label in branches %}<option value="{{ value }}" {% if selected_branch == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+    <div class="filter-actions"><button class="btn btn-brand">Aplicar filtros</button><a class="btn btn-outline-secondary" href="{% url 'suppliers:board' %}">Limpar</a></div>
+  </div>
+  <p class="filter-guidance mb-0 mt-3">Região → Ramo de atividade. Busque pelo nome em cada filtro.</p>
+  <p class="filter-sync-status" role="status" aria-live="polite" data-board-status></p>
+</form>
+{{ board_filter_data|json_script:'supplier-board-filter-data' }}
+{{ all_branches|json_script:'supplier-board-branches' }}
+<div class="board-summary" role="status" aria-label="Resumo das placas filtradas">
+  <article class="card stat-card is-featured"><div class="stat-top"><small>Total de placas</small>{% include 'corporate_access/components/icon.html' with name='car' %}</div><b data-board-total>{{ total_plates }}</b></article>
+  {% for label, count in segment_totals.items %}<article class="card stat-card"><div class="stat-top"><small>{{ label }}</small></div><b data-board-segment="{{ label }}">{{ count }}</b></article>{% endfor %}
+</div>
+<div class="card card-body board-comparison">
+  <p><strong>Movimentação entre bases</strong> · Incluídas e retiradas são comparadas entre as duas últimas datas importadas de cada segmento, contando cada placa uma vez.</p>
+  <div class="board-base-dates">{% for base in comparison_bases %}<span><strong>{{ base.label }}</strong> · {% if base.previous %}{{ base.previous|date:'d/m/Y' }} → {% endif %}{{ base.current|date:'d/m/Y' }}{% if not base.ready %} · sem comparação completa{% endif %}</span>{% empty %}<span>Aguardando bases importadas.</span>{% endfor %}</div>
+  <p class="text-muted mb-0">“Sem comparação” indica que faltam duas bases detalhadas com fornecedor e região registrados. O ramo vem do cadastro da rede; as placas seguem a região informada na base.</p>
+</div>
+{% for region in region_groups %}
+<section class="board-region" aria-labelledby="board-region-title-{{ forloop.counter }}">
+  <div class="board-region-heading"><h2 id="board-region-title-{{ forloop.counter }}">{{ region.name }}</h2><span>{{ region.plates|length }} placa{{ region.plates|length|pluralize }} no recorte</span></div>
+  <div class="board-grid">
+    {% for branch in region.branches.values %}
+    <article class="card board-branch">
+      <div class="board-branch-heading"><h3>{{ branch.name }}</h3><span>{{ branch.rows|length }} fornecedor{{ branch.rows|length|pluralize:'es' }}</span></div>
+      <div class="table-responsive" role="region" tabindex="0" aria-label="{{ region.name }} — {{ branch.name }}">
+        <table class="table board-table">
+          <caption class="visually-hidden">Placas e movimentação por fornecedor — {{ region.name }} — {{ branch.name }}</caption>
+          <thead><tr><th scope="col">Fornecedor</th><th scope="col">RAC</th><th scope="col">GF</th><th scope="col">ASSINATURA</th><th scope="col">Total</th><th scope="col">Incluídas / retiradas</th></tr></thead>
+          <tbody>{% for row in branch.rows %}<tr data-board-row{% if row.supplier %} data-supplier="{{ row.supplier.tax_id }}"{% endif %} data-region="{{ row.region_id }}">
+            <th scope="row">{% if row.supplier %}<a href="{% url 'vehicles:list' %}?fornecedor={{ row.supplier.tax_id }}{% if row.region_id != 'none' %}&amp;regiao={{ row.region_id }}{% endif %}">{{ row.name }}</a><small class="d-block">{{ row.supplier.tax_id }}</small>{% else %}{{ row.name }}{% endif %}</th>
+            <td data-count="RAC">{{ row.counts.RAC }}</td><td data-count="GF">{{ row.counts.GF }}</td><td data-count="ASSINATURA">{{ row.counts.MEOO }}</td><td class="board-row-total" data-count="total">{{ row.total }}</td>
+            <td>{% if row.movement != None %}<div class="board-movement"><span class="text-success" data-movement="added">+{{ row.movement.added }} <small>incluídas</small></span><span class="text-muted" data-movement="removed">−{{ row.movement.removed }} <small>retiradas</small></span></div>{% else %}<span class="text-muted board-unavailable">Sem comparação</span>{% endif %}</td>
+          </tr>{% endfor %}</tbody>
+        </table>
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+</section>
+{% empty %}<div class="card card-body table-empty" role="status">Nenhum fornecedor encontrado para os filtros selecionados.</div>{% endfor %}
+<p class="small text-muted mt-3">Os totais contam placas únicas da carteira autorizada, abertas e presentes na base atual. Uma placa com SS em fornecedores ou regiões diferentes pode aparecer em mais de uma linha; o total geral conta essa placa uma vez. Fornecedores cadastrados sem placas permanecem na lista com zero.</p>
+{% endblock %}
+{% block scripts %}
+<script src="{% static 'vendor/tom-select/tom-select.complete.min.js' %}"></script>
+<script src="{% static 'js/supplier-board.js' %}" defer></script>
+{% endblock %}
