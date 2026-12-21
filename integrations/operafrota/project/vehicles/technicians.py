@@ -1,7 +1,8 @@
 """Technicians are the workshop owners shown in monitoring and productivity."""
 
-from django.db.models import Case, CharField, F, Value, When
+from django.db.models import Case, CharField, F, IntegerField, Value, When
 from django.db.models.functions import Coalesce, Concat, NullIf, Trim
+from .filtering import search_text
 
 UNASSIGNED_TECHNICIAN = "Sem responsável"
 
@@ -42,3 +43,24 @@ def technician_choices(episodes):
         .distinct()
     )
     return sorted(names, key=lambda name: (name.casefold(), name))
+
+
+def order_by_technician(episodes, descending=False):
+    names = sorted(
+        episodes.order_by().values_list("technician_name", flat=True).distinct(),
+        key=lambda name: (search_text(name), name.casefold(), name),
+        reverse=descending,
+    )
+    # Rank only authorized, filtered names. Fold accents consistently across databases.
+    return episodes.annotate(
+        technician_order=Case(
+            *(
+                When(technician_name=name, then=Value(rank))
+                for rank, name in enumerate(names)
+            ),
+            default=Value(len(names)),
+            output_field=IntegerField(),
+        )
+    ).order_by(
+        "technician_order", "-bi_idle_days", "vehicle__plate", "service_order", "pk"
+    )

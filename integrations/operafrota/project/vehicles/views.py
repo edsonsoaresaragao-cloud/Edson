@@ -7,7 +7,7 @@ from django.shortcuts import render, redirect
 from .forms import VehicleForm
 from tracking.monitoring import monitoring_state
 from accounts.access import visible_episodes
-from .technicians import with_technician_names
+from .technicians import order_by_technician, with_technician_names
 from .filtering import apply_episode_filters, operation_filter_context
 from .segments import segment_label
 
@@ -21,12 +21,19 @@ def monitoring_scope(user, include_closed=False):
     return qs
 
 
+def monitoring_order(params):
+    value = params.get("ordem", "").strip()
+    return value if value in ("responsavel_az", "responsavel_za") else ""
+
+
 def filtered(request, qs=None):
     if qs is None:
         qs = monitoring_scope(request.user, request.GET.get("finalizada") == "1")
-    return apply_episode_filters(qs, request.GET).order_by(
-        "-bi_idle_days", "vehicle__plate"
-    )
+    episodes = apply_episode_filters(qs, request.GET)
+    order = monitoring_order(request.GET)
+    if order:
+        return order_by_technician(episodes, descending=order == "responsavel_za")
+    return episodes.order_by("-bi_idle_days", "vehicle__plate", "service_order", "pk")
 
 
 @login_required
@@ -38,7 +45,9 @@ def list_episodes(request):
     counts = (
         episodes.aggregate(
             total=Count("vehicle__plate", distinct=True),
-            rac=Count("vehicle__plate", filter=Q(vehicle__segment="RAC"), distinct=True),
+            rac=Count(
+                "vehicle__plate", filter=Q(vehicle__segment="RAC"), distinct=True
+            ),
             gf=Count("vehicle__plate", filter=Q(vehicle__segment="GF"), distinct=True),
             subscription=Count(
                 "vehicle__plate", filter=Q(vehicle__segment="MEOO"), distinct=True
@@ -55,6 +64,7 @@ def list_episodes(request):
         "vehicles/list.html",
         {
             "page": page,
+            "selected_order": monitoring_order(request.GET),
             "filtered_plate_count": counts["total"] if counts else None,
             "filtered_segment_counts": (
                 {
