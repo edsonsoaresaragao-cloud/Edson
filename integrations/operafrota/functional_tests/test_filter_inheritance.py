@@ -136,7 +136,11 @@ class FilterInheritanceTests(TestCase):
             x["value"] for x in response.context["filter_data"]["fields"]["fornecedor"]
         }
         self.assertNotIn(missing.tax_id, suppliers(self.client.get("/")))
-        self.assertIn(missing.tax_id, suppliers(self.client.get("/veiculos/")))
+        self.assertNotIn(missing.tax_id, suppliers(self.client.get("/veiculos/")))
+        self.assertIn(
+            missing.tax_id,
+            suppliers(self.client.get("/veiculos/", {"finalizada": "1"})),
+        )
         self.assertNotIn(
             self.supplier_b.tax_id, suppliers(self.client.get("/veiculos/"))
         )
