@@ -1,0 +1,18 @@
+{% extends 'vehicles/list.html' %}
+{% block title %}Entregas do dia | OperaFrota{% endblock %}
+{% block monitoring_header %}
+<div class="page-head">
+  <div><p class="eyebrow">OPERAÇÃO / ENTREGAS</p><h1>Entregas do dia</h1><p class="text-muted">Placas com previsão de conclusão para hoje, {{ delivery_date|date:'d/m/Y' }}.</p></div>
+  <div><a class="btn btn-outline-secondary" href="{% url 'vehicles:list' %}{% if operation_query %}?{{ operation_query }}{% endif %}">Voltar ao Monitoramento</a></div>
+</div>
+{% endblock %}
+{% block monitoring_summary %}
+<div class="delivery-summary-grid" role="region" aria-label="Placas com entrega prevista para hoje">
+  {% for card in delivery_cards %}<div class="card stat-card{% if card.key == 'total' %} is-featured{% endif %}">
+    <div class="stat-top"><small>{{ card.label }}</small></div>
+    <b data-delivery-count="{{ card.key }}">{{ card.count }}</b>
+    <span>Entrega prevista para hoje</span>
+  </div>{% endfor %}
+</div>
+<p class="section-description">Quantidades nos filtros selecionados, considerando todas as páginas. Cada placa conta uma vez.</p>
+{% endblock %}
