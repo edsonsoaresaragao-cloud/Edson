@@ -101,7 +101,9 @@ def owner_update(request, pk):
 @permission_required("suppliers.add_suppliervisit", raise_exception=True)
 def visit_create(request):
     form = VisitForm(request.POST or None)
-    form.fields["supplier"].queryset = visible_suppliers(request.user)
+    form.fields["supplier"].queryset = visible_suppliers(request.user).order_by(
+        "display_name", "pk"
+    )
     if form.is_valid():
         v = form.save(commit=False)
         v.visited_by = request.user
@@ -115,7 +117,7 @@ def visit_create(request):
         return redirect("suppliers:detail", v.supplier_id)
     return render(
         request,
-        "tracking/form.html",
+        "suppliers/visit_form.html",
         {"form": form, "title": "Registrar visita ao fornecedor"},
     )
 
