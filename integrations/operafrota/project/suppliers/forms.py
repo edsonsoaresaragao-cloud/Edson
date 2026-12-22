@@ -1,5 +1,6 @@
 from django import forms
 from .models import SupplierVisit
+from .catalog import supplier_choice_name
 
 
 class VisitSupplierSelect(forms.Select):
@@ -45,6 +46,7 @@ class VisitForm(forms.ModelForm):
                 else "form-check-input"
             )
         self.fields["supplier"].empty_label = "Selecione um fornecedor"
+        self.fields["supplier"].label_from_instance = supplier_choice_name
         self.fields["supplier"].widget.attrs["class"] = "form-select"
 
 

@@ -60,6 +60,7 @@ class NPSResponse(models.Model):
     comment = models.TextField(blank=True)
     service_order = models.CharField(max_length=40, blank=True)
     plate = models.CharField(max_length=7, blank=True)
+    normalized_plate = models.CharField(max_length=7, blank=True, db_index=True)
     segment = models.CharField(max_length=80, blank=True)
     service = models.CharField(max_length=120, blank=True)
     survey_type = models.CharField(max_length=100, blank=True)
@@ -82,3 +83,16 @@ class NPSResponse(models.Model):
         if self.score >= 7:
             return "Neutro"
         return "Detrator"
+
+
+class SupplierNPSCatalog(models.Model):
+    supplier = models.OneToOneField(
+        "vehicles.Supplier", on_delete=models.PROTECT, related_name="nps_catalog"
+    )
+    display_name = models.CharField(max_length=180)
+    city = models.CharField(max_length=100, blank=True)
+    state = models.CharField(max_length=2, blank=True)
+    district = models.CharField(max_length=80, blank=True)
+    owner_name = models.CharField(max_length=150, blank=True)
+    source_name = models.CharField(max_length=255)
+    imported_at = models.DateTimeField()
