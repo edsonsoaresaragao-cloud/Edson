@@ -13,6 +13,12 @@ from django.utils import timezone
 from openpyxl import load_workbook
 
 from suppliers.models import NPSResponse, NPSSnapshot
+from suppliers.catalog import (
+    catalog_columns,
+    catalog_values,
+    normalized_nps_plate,
+    save_catalog,
+)
 from vehicles.models import Region, Supplier
 from .forms import WorkbookUploadForm
 from accounts.roles import is_operafrota_admin as admin_only
@@ -259,6 +265,8 @@ def nps_import(request):
             index = {name: i for i, name in enumerate(headers)}
             inserted = duplicates = invalid = suppliers_created = 0
             touched = set()
+            columns = catalog_columns(index)
+            catalog_updates = {}
             candidates = _eligible_owners()
 
             with transaction.atomic():
@@ -275,34 +283,38 @@ def nps_import(request):
                         invalid += 1
                         continue
 
+                    identity = catalog_values(row, columns)
+                    identity["display_name"] = identity.get("display_name") or tax_id
                     supplier = Supplier.objects.filter(tax_id=tax_id).first()
                     if not supplier:
-                        region_code = str(
-                            _value(row, index, "Região", "")
-                            or _value(row, index, "Regional", "")
-                            or "SEM-DISTRITO"
-                        ).strip()
+                        region_code = identity.get("district") or "SEM-DISTRITO"
                         region, _ = Region.objects.get_or_create(
                             code=region_code, defaults={"name": region_code}
                         )
-                        supplier_name = (
-                            str(_value(row, index, "Fornecedor", tax_id)).strip()
-                            or tax_id
-                        )
+                        supplier_name = identity["display_name"]
                         supplier = Supplier.objects.create(
                             tax_id=tax_id,
                             legal_name=supplier_name,
-                            display_name=supplier_name,
+                            display_name=supplier_name[:140],
                             region=region,
-                            city=str(_value(row, index, "Cidade", "")).strip(),
-                            state=str(_value(row, index, "UF", "")).strip()[:2],
+                            city=identity.get("city", ""),
+                            state=identity.get("state", ""),
                             owner=_match_user("Giancarlo Nunes", candidates),
                             owner_source_name="Giancarlo Nunes",
                         )
                         suppliers_created += 1
 
+                    # Choose the most recent response in this workbook for identity fields.
+                    position = (response_date, excel_row)
+                    previous = catalog_updates.get(supplier.pk)
+                    if previous is None or position > previous[0]:
+                        catalog_updates[supplier.pk] = (position, identity)
+
                     ss = str(_value(row, index, "SS", "")).strip()
                     plate = str(_value(row, index, "Placa", "")).strip()[:7]
+                    normalized_plate = normalized_nps_plate(
+                        _value(row, index, "Placa", "")
+                    )
                     comment = str(_value(row, index, "Comentários", ""))
                     unique_values = [
                         tax_id,
@@ -316,7 +328,7 @@ def nps_import(request):
                         "|".join(map(str, unique_values)).encode("utf-8")
                     ).hexdigest()
 
-                    _, created = NPSResponse.objects.get_or_create(
+                    response, created = NPSResponse.objects.get_or_create(
                         source_key=key,
                         defaults={
                             "supplier": supplier,
@@ -325,6 +337,7 @@ def nps_import(request):
                             "comment": comment,
                             "service_order": ss,
                             "plate": plate,
+                            "normalized_plate": normalized_plate,
                             "segment": str(_value(row, index, "Segmento", "")).strip(),
                             "service": str(
                                 _value(row, index, "Serviço Principal", "")
@@ -336,6 +349,12 @@ def nps_import(request):
                             "cluster": str(_value(row, index, "Cluster", "")).strip(),
                         },
                     )
+                    if (
+                        normalized_plate
+                        and response.normalized_plate != normalized_plate
+                    ):
+                        response.normalized_plate = normalized_plate
+                        response.save(update_fields=["normalized_plate"])
                     inserted += int(created)
                     duplicates += int(not created)
                     touched.add((supplier.id, response_date.replace(day=1)))
@@ -369,12 +388,15 @@ def nps_import(request):
                         },
                     )
 
+                save_catalog(catalog_updates, form.cleaned_data["file"].name)
+
             messages.success(
                 request,
                 f"NPS processado. Novas respostas: {inserted}; duplicadas: {duplicates}; "
-                f"invalidas: {invalid}; fornecedores criados: {suppliers_created}.",
+                f"invalidas: {invalid}; fornecedores criados: {suppliers_created}; "
+                f"cadastros NPS atualizados: {len(catalog_updates)}.",
             )
-            return redirect("dashboard")
+            return redirect("suppliers:list")
         except Exception as exc:
             messages.error(request, f"Falha na importacao NPS: {exc}")
         finally:
@@ -387,6 +409,6 @@ def nps_import(request):
         {
             "form": form,
             "title": "Importar respostas de NPS",
-            "help": "Notas 0-6 sao Detratores, 7-8 Neutros e 9-10 Promotores. O NPS mensal e calculado automaticamente por CNPJ do fornecedor.",
+            "help": "Notas 0-6 são Detratores, 7-8 Neutros e 9-10 Promotores. O NPS mensal é calculado por CNPJ. Os fornecedores são acumulados na aba Fornecedores, com nomes e dados atualizados somente por estas planilhas. Placas conta as placas distintas informadas nas respostas de NPS.",
         },
     )

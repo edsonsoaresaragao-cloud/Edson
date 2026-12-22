@@ -1,6 +1,7 @@
 from django.contrib.auth.decorators import login_required, permission_required
-from django.db.models import Count, Max, Q, OuterRef, Subquery
-from suppliers.models import NPSSnapshot
+from django.core.paginator import Paginator
+from django.db.models import Max
+from suppliers.models import NPSResponse
 from django.shortcuts import render, get_object_or_404, redirect
 from django.contrib import messages
 from vehicles.models import Supplier
@@ -8,6 +9,7 @@ from tracking.models import Episode
 from .forms import VisitForm, SupplierOwnerForm
 from accounts.access import visible_episodes, visible_suppliers
 from .board import supplier_board
+from .catalog import catalog_suppliers, search_catalog
 
 
 @login_required
@@ -21,50 +23,37 @@ def board(request):
 @login_required
 @permission_required("tracking.view_episode", raise_exception=True)
 def supplier_list(request):
-    latest = NPSSnapshot.objects.filter(supplier=OuterRef("pk")).order_by(
-        "-reference_period"
-    )
-    qs = (
-        visible_suppliers(request.user)
-        .annotate(
-            active_vehicles=Count(
-                "episode",
-                filter=Q(
-                    episode__closed_at__isnull=True,
-                    episode__in=visible_episodes(request.user),
-                ),
-                distinct=True,
-            ),
-            last_visit=Max("visits__visited_at"),
-            latest_nps=Subquery(latest.values("nps")[:1]),
-            latest_nps_responses=Subquery(latest.values("responses")[:1]),
-        )
-        .select_related("region", "owner")
-    )
+    qs = catalog_suppliers(request.user)
     q = request.GET.get("q", "").strip()
-    if q:
-        qs = qs.filter(
-            Q(display_name__icontains=q)
-            | Q(legal_name__icontains=q)
-            | Q(tax_id__icontains=q)
-            | Q(city__icontains=q)
-            | Q(region__code__icontains=q)
-        )
+    qs = search_catalog(qs, q)
     if request.GET.get("region"):
-        qs = qs.filter(region_id=request.GET["region"])
+        region = request.GET["region"]
+        qs = (
+            qs.filter(region_id=region)
+            if region.isascii() and region.isdecimal() and len(region) <= 18
+            else qs.none()
+        )
     if request.GET.get("owner") == "none":
         qs = qs.filter(owner__isnull=True)
+    pending_catalog = qs.filter(nps_catalog__isnull=True).exists()
+    page = Paginator(
+        qs.order_by("-nps_plates", "nps_catalog__display_name", "tax_id"), 50
+    ).get_page(request.GET.get("page"))
     return render(
         request,
         "suppliers/list.html",
-        {"suppliers": qs.order_by("-active_vehicles", "display_name")[:500], "q": q},
+        {"suppliers": page, "page": page, "q": q, "pending_catalog": pending_catalog},
     )
 
 
 @login_required
 @permission_required("tracking.view_episode", raise_exception=True)
 def detail(request, pk):
-    s = get_object_or_404(visible_suppliers(request.user), pk=pk)
+    s = get_object_or_404(
+        visible_suppliers(request.user).select_related("nps_catalog", "region"), pk=pk
+    )
+    catalog = getattr(s, "nps_catalog", None)
+    from_nps = catalog is not None or NPSResponse.objects.filter(supplier=s).exists()
     episodes = (
         visible_episodes(request.user)
         .filter(supplier=s, closed_at__isnull=True)
@@ -75,6 +64,15 @@ def detail(request, pk):
         "suppliers/detail.html",
         {
             "supplier": s,
+            "supplier_title": (
+                catalog.display_name
+                if catalog
+                else (s.tax_id if from_nps else s.display_name)
+            ),
+            "supplier_city": catalog.city if catalog else ("" if from_nps else s.city),
+            "supplier_district": (
+                catalog.district if catalog else ("" if from_nps else s.region)
+            ),
             "episodes": episodes,
             "visits": s.visits.all()[:20],
             "nps": s.nps_snapshots.all()[:12],
@@ -101,8 +99,10 @@ def owner_update(request, pk):
 @permission_required("suppliers.add_suppliervisit", raise_exception=True)
 def visit_create(request):
     form = VisitForm(request.POST or None)
-    form.fields["supplier"].queryset = visible_suppliers(request.user).order_by(
-        "display_name", "pk"
+    form.fields["supplier"].queryset = (
+        visible_suppliers(request.user)
+        .order_by("display_name", "pk")
+        .select_related("nps_catalog")
     )
     if form.is_valid():
         v = form.save(commit=False)
