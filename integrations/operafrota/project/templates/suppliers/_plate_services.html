@@ -1,0 +1,20 @@
+{% regroup episodes by vehicle.plate as plate_groups %}
+<h2 class="h5">Placas atuais</h2>
+<div class="table-responsive" tabindex="0" role="region" aria-label="Placas atuais">
+  <table class="table">
+    <thead><tr><th scope="col">Placa</th><th scope="col">SS</th><th scope="col">Dias BI</th><th scope="col">Status</th><th scope="col">Responsável</th></tr></thead>
+    <tbody>
+      {% for group in plate_groups %}
+      <tr data-supplier-plate="{{ group.grouper }}">
+        <td><a href="{% url 'tracking:detail' group.list.0.pk %}">{{ group.grouper }}</a></td>
+        <td><div class="d-flex flex-column gap-1 text-nowrap">{% for e in group.list %}<a href="{% url 'tracking:detail' e.pk %}">{{ e.service_order }}</a>{% endfor %}</div></td>
+        <td><div class="d-flex flex-column gap-1 text-nowrap">{% for e in group.list %}<span>{{ e.bi_idle_days }}</span>{% endfor %}</div></td>
+        <td><div class="d-flex flex-column gap-1 text-nowrap">{% for e in group.list %}<span>{{ e.status }}</span>{% endfor %}</div></td>
+        <td><div class="d-flex flex-column gap-1 text-nowrap">{% for e in group.list %}<span>{{ e.assigned_to|default:'-' }}</span>{% endfor %}</div></td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="5" class="table-empty">Nenhuma placa atual neste fornecedor.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
