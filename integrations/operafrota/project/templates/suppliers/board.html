@@ -7,7 +7,7 @@
 {% endblock %}
 {% block content %}
 <div class="page-head">
-  <div><p class="eyebrow">OPERAÇÃO / REDE DE ATENDIMENTO</p><h1>Placas por fornecedor</h1><p class="text-muted">Fornecedores por região e ramo de atividade, com as placas da base atual.</p></div>
+  <div><p class="eyebrow">OPERAÇÃO / REDE DE ATENDIMENTO</p><h1>Placas por fornecedor</h1><p class="text-muted">Placas das bases BI, consolidadas por fornecedor na região cadastrada.</p></div>
   <a class="btn btn-outline-secondary" href="{% url 'vehicles:list' %}">Monitoramento</a>
 </div>
 <form class="card filter-panel" data-supplier-board-filters>
@@ -38,7 +38,7 @@
           <caption class="visually-hidden">Placas e movimentação por fornecedor — {{ region.name }} — {{ branch.name }}</caption>
           <thead><tr><th scope="col">Fornecedor</th><th scope="col">RAC</th><th scope="col">GF</th><th scope="col">ASSINATURA</th><th scope="col">Total</th><th scope="col">Incluídas / entregues</th></tr></thead>
           <tbody>{% for row in branch.rows %}<tr data-board-row{% if row.supplier %} data-supplier="{{ row.supplier.tax_id }}"{% endif %} data-region="{{ row.region_id }}">
-            <th scope="row">{% if row.supplier %}<a href="{% url 'vehicles:list' %}?fornecedor={{ row.supplier.tax_id }}{% if row.region_id != 'none' %}&amp;regiao={{ row.region_id }}{% endif %}">{{ row.name }}</a><small class="d-block">{{ row.supplier.tax_id }}</small>{% else %}{{ row.name }}{% endif %}</th>
+            <th scope="row">{% if row.supplier %}<a href="{% url 'vehicles:list' %}?fornecedor={{ row.supplier.tax_id }}">{{ row.name }}</a><small class="d-block">{{ row.supplier.tax_id }}</small>{% else %}{{ row.name }}{% endif %}</th>
             <td data-count="RAC">{{ row.counts.RAC }}</td><td data-count="GF">{{ row.counts.GF }}</td><td data-count="ASSINATURA">{{ row.counts.MEOO }}</td><td class="board-row-total" data-count="total">{{ row.total }}</td>
             <td>{% if row.movement != None %}<div class="board-movement"><span class="text-success" data-movement="added">+{{ row.movement.added }} <small>incluídas</small></span><span class="text-muted" data-movement="removed">−{{ row.movement.removed }} <small>entregues</small></span></div>{% else %}<span class="text-muted board-unavailable" title="Base anterior indisponível" aria-label="Base anterior indisponível">—</span>{% endif %}</td>
           </tr>{% endfor %}</tbody>
@@ -49,7 +49,7 @@
   </div>
 </section>
 {% empty %}<div class="card card-body table-empty" role="status">Nenhum fornecedor encontrado para os filtros selecionados.</div>{% endfor %}
-<p class="small text-muted mt-3">Entregues: placas que saíram da base atual em relação à anterior. Os totais contam placas únicas da carteira autorizada. Uma placa com SS em mais de um fornecedor ou região aparece em mais de uma linha e conta uma vez no total geral.</p>
+<p class="small text-muted mt-3">A região segue o cadastro do fornecedor, reunindo RAC, GF e ASSINATURA das bases BI. Entregues: placas que saíram da base atual em relação à anterior. Os totais contam placas únicas da carteira autorizada; uma placa em mais de um fornecedor conta uma vez no total geral.</p>
 {% endblock %}
 {% block scripts %}
 <script src="{% static 'vendor/tom-select/tom-select.complete.min.js' %}"></script>
