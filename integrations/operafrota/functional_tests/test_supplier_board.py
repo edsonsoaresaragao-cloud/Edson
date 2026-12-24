@@ -129,12 +129,17 @@ class SupplierBoardTests(TestCase):
         self.assertNotIn("none", dict(response.context["regions"]))
         self.assertEqual(response.context["total_plates"], 0)
 
-    def test_region_uses_the_current_plate_base(self):
+    def test_region_uses_supplier_registration_and_includes_all_bi_districts(self):
         extra = self.episode("SUL0001", self.supplier_a, region=self.south)
         response = self.report(regiao=str(self.south.pk), ramo="mecanica")
-        row = self.records(response)[str(self.south.pk), self.supplier_a.pk]
-        self.assertEqual(row["total"], 1)
-        self.assertEqual(row["plates"]["GF"], {extra.vehicle.plate})
+        self.assertFalse(self.records(response))
+        row = self.records(self.report(regiao=str(self.north.pk)))[
+            str(self.north.pk), self.supplier_a.pk
+        ]
+        self.assertEqual(row["total"], 4)
+        self.assertEqual(
+            row["plates"]["GF"], {self.a1.vehicle.plate, extra.vehicle.plate}
+        )
 
     def test_rows_with_only_subscription_or_rac_plates_remain_visible(self):
         self.a1.bi_present = False
@@ -251,9 +256,9 @@ class SupplierBoardTests(TestCase):
             rows[str(self.north.pk), self.supplier_a.pk]["movement"],
             {"added": 0, "removed": 1},
         )
-        moved = rows[str(self.south.pk), self.supplier_b.pk]
+        moved = rows[str(self.north.pk), self.supplier_b.pk]
         self.assertEqual(moved["movement"], {"added": 1, "removed": 0})
-        self.assertEqual(moved["total"], 1)
+        self.assertEqual(moved["total"], 2)
 
     def test_service_order_and_segment_changes_do_not_fake_plate_movements(self):
         before = self.current_rows("GF")
@@ -302,7 +307,7 @@ class SupplierBoardTests(TestCase):
         response = self.report()
         self.assertEqual(response.context["total_plates"], 8)
         self.assertEqual(
-            self.records(response)[str(self.south.pk), self.supplier_b.pk]["total"], 1
+            self.records(response)[str(self.north.pk), self.supplier_b.pk]["total"], 2
         )
 
     def test_confirmed_imports_capture_attribution_and_drive_real_movements(self):
@@ -321,8 +326,7 @@ class SupplierBoardTests(TestCase):
         self.confirm(self.upload([self.row("IMP2A22", "SECOND"), first[1]]))
         self.confirm(self.upload(rac, "RAC"))
         response = self.report(ramo="Mecânica")
-        imported_region = str(Episode.objects.get(service_order="SECOND").region_id)
-        row = self.records(response)[imported_region, self.supplier_a.pk]
+        row = self.records(response)[str(self.north.pk), self.supplier_a.pk]
         self.assertEqual(row["counts"], {"GF": 1, "MEOO": 1, "RAC": 1})
         self.assertEqual(row["movement"], {"added": 1, "removed": 1})
         for base in DailySnapshot.objects.all():

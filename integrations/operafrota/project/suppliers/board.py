@@ -19,7 +19,7 @@ def supplier_board(user, params):
         supplier.pk: supplier
         for supplier in visible_suppliers(user).select_related("region")
     }
-    # Include absent/closed episodes only as an authorization boundary for history.
+    # Operational status does not change authorization of saved BI rows and history.
     episodes = list(
         visible_episodes(user)
         .filter(vehicle__is_deleted=False)
@@ -46,6 +46,12 @@ def supplier_board(user, params):
     regions = dict(Region.objects.values_list("pk", "code"))
     rows = {}
 
+    def allocation(region_id, supplier_id):
+        # The board groups the whole CNPJ in its registered district, across BI files.
+        if supplier_id in suppliers:
+            region_id = suppliers[supplier_id].region_id
+        return (region_id if region_id in regions else None, supplier_id)
+
     def row_for(region_id, supplier_id):
         key = (region_id, supplier_id)
         if key not in rows:
@@ -62,16 +68,6 @@ def supplier_board(user, params):
                 "segments": set(),
             }
         return rows[key]
-
-    for plate, _, region, supplier, segment, present, closed in episodes:
-        if (
-            supplier is not None and supplier not in suppliers
-        ) or segment not in SEGMENT_LABELS:
-            continue
-        if present and closed is None:
-            row = row_for(region, supplier)
-            row["plates"][segment].add(plate)
-            row["segments"].add(segment)
 
     pairs = {
         segment: list(
@@ -95,11 +91,9 @@ def supplier_board(user, params):
         relevant_segments.add(bases[snapshot_id].segment)
         if not bases[snapshot_id].attribution_captured:
             continue
-        if (
-            supplier is not None and supplier not in suppliers
-        ) or region not in regions:
+        if supplier is not None and supplier not in suppliers:
             continue
-        key = (region, supplier)
+        key = allocation(region, supplier)
         row_for(*key)["segments"].add(bases[snapshot_id].segment)
         contents[snapshot_id][key].add(plate)
     ready = {
@@ -110,6 +104,31 @@ def supplier_board(user, params):
         )
         for segment, pair in pairs.items()
     }
+    captured_segments = {
+        segment
+        for segment, pair in pairs.items()
+        if pair
+        and pair[0].attribution_captured
+        and item_counts[pair[0].pk] == pair[0].stock
+    }
+    # Count the saved BI rows, rather than mutable operational fields or manual tasks.
+    for segment in captured_segments:
+        for key, plates in contents[pairs[segment][0].pk].items():
+            row = row_for(*key)
+            row["plates"][segment].update(plates)
+            row["segments"].add(segment)
+    # Legacy bases without complete attribution keep their authorized current records.
+    for plate, _, region, supplier, segment, present, closed in episodes:
+        if (
+            (supplier is not None and supplier not in suppliers)
+            or segment not in SEGMENT_LABELS
+            or segment in captured_segments
+        ):
+            continue
+        if present and closed is None:
+            row = row_for(*allocation(region, supplier))
+            row["plates"][segment].add(plate)
+            row["segments"].add(segment)
     active_segments = {segment for row in rows.values() for segment in row["segments"]}
     active_segments.update(relevant_segments)
     active_segments.update(
