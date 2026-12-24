@@ -118,6 +118,8 @@ a.card:hover { border-color: var(--accent-text); background: var(--surface-raise
 .table > :not(caption) > * > * { padding: 15px 17px; vertical-align: middle; box-shadow: none; }
 .table th { color: var(--muted); background: var(--surface-raised); font-size: 10px; letter-spacing: .3px; font-weight: 650; white-space: nowrap; }
 .table tbody tr:hover td { background: var(--surface-raised); }
+.monitor-history-row { cursor: pointer; }
+.table tbody tr.monitor-history-row:focus-within td { background: var(--surface-raised); }
 .table tr:last-child > td { border-bottom-width: 0; }
 .table small { color: var(--muted); font-size: 10px; }
 .table a { font-weight: 600; }
@@ -145,7 +147,7 @@ a.card:hover { border-color: var(--accent-text); background: var(--surface-raise
 .vehicle-model { white-space: nowrap; }
 .vehicle-tags { display: flex; flex-wrap: nowrap; width: max-content; align-items: center; gap: 4px; margin-top: 3px; }
 .monitor-forecast-heading { display: flex; align-items: center; justify-content: space-between; gap: 18px; }
-.parts-history-trigger { border: 0; background: transparent; color: inherit; font: inherit; padding: 6px 0; text-align: left; text-decoration: underline dotted; text-underline-offset: 4px; cursor: help; }
+.parts-history-trigger { display: inline-block; border: 0; background: transparent; color: inherit; font: inherit; padding: 6px 0; text-align: left; text-decoration: underline dotted; text-underline-offset: 4px; cursor: pointer; }
 .parts-history-trigger:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 3px; }
 .parts-history-tooltip { --bs-tooltip-max-width: min(380px, calc(100vw - 24px)); --bs-tooltip-bg: var(--surface-raised); --bs-tooltip-color: var(--ink); --bs-tooltip-opacity: 1; }
 .parts-history-tooltip .tooltip-inner { border: 1px solid var(--accent-text); border-radius: 8px; padding: 12px 14px; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; max-height: min(280px, calc(100vh - 24px)); overflow-y: auto; box-shadow: 0 8px 24px #0003; font-size: 12px; line-height: 1.5; }
