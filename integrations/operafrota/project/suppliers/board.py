@@ -19,7 +19,7 @@ def supplier_board(user, params):
         supplier.pk: supplier
         for supplier in visible_suppliers(user).select_related("region")
     }
-    # Include absent/closed episodes only as an authorization boundary for history.
+    # Saved BI rows and history use the same authorized plate/SS boundary.
     episodes = list(
         visible_episodes(user)
         .filter(vehicle__is_deleted=False)
@@ -63,16 +63,6 @@ def supplier_board(user, params):
             }
         return rows[key]
 
-    for plate, _, region, supplier, segment, present, closed in episodes:
-        if (
-            supplier is not None and supplier not in suppliers
-        ) or segment not in SEGMENT_LABELS:
-            continue
-        if present and closed is None:
-            row = row_for(region, supplier)
-            row["plates"][segment].add(plate)
-            row["segments"].add(segment)
-
     pairs = {
         segment: list(
             DailySnapshot.objects.filter(
@@ -110,6 +100,32 @@ def supplier_board(user, params):
         )
         for segment, pair in pairs.items()
     }
+    captured_gf_segments = {
+        segment
+        for segment, pair in pairs.items()
+        if segment in ("GF", "MEOO")
+        and pair
+        and pair[0].attribution_captured
+        and item_counts[pair[0].pk] == pair[0].stock
+    }
+    # GF uploads record both segments with the original CNPJ and Distrital.
+    for segment in captured_gf_segments:
+        for key, plates in contents[pairs[segment][0].pk].items():
+            row = row_for(*key)
+            row["plates"][segment].update(plates)
+            row["segments"].add(segment)
+    # RAC and legacy GF bases keep their current authorized episode counts.
+    for plate, _, region, supplier, segment, present, closed in episodes:
+        if (
+            (supplier is not None and supplier not in suppliers)
+            or segment not in SEGMENT_LABELS
+            or segment in captured_gf_segments
+        ):
+            continue
+        if present and closed is None:
+            row = row_for(region, supplier)
+            row["plates"][segment].add(plate)
+            row["segments"].add(segment)
     active_segments = {segment for row in rows.values() for segment in row["segments"]}
     active_segments.update(relevant_segments)
     active_segments.update(
