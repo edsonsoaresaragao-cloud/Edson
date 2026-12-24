@@ -409,6 +409,6 @@ def nps_import(request):
         {
             "form": form,
             "title": "Importar respostas de NPS",
-            "help": "Notas 0-6 são Detratores, 7-8 Neutros e 9-10 Promotores. O NPS mensal é calculado por CNPJ. Os fornecedores são acumulados na aba Fornecedores, com nomes e dados atualizados somente por estas planilhas. Placas conta as placas distintas informadas nas respostas de NPS.",
+            "help": "Notas 0-6 são Detratores, 7-8 Neutros e 9-10 Promotores. O NPS mensal é calculado por CNPJ. Os fornecedores são acumulados na aba Fornecedores. Dados cadastrais ausentes no NPS são completados pelo cadastro do mesmo CNPJ. Placas conta as placas distintas informadas nas respostas de NPS.",
         },
     )
