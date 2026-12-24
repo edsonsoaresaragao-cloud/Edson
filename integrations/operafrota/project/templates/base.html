@@ -29,6 +29,7 @@
         <a class="portal-link" href="/">Portal Inicial</a>
         <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="logout-button" type="submit" aria-label="Sair">{% include 'corporate_access/components/icon.html' with name='logout' %}<span>Sair</span></button></form>
       </div>
+      {% if user.is_authenticated %}<p class="workspace-import-status" data-bi-import-status>{% if last_bi_import_at %}<span>Última importação BI:</span><time datetime="{{ last_bi_import_at|date:'c' }}">{{ last_bi_import_at|date:'d/m/Y - H:i' }}</time>{% else %}<span>Base BI: nenhuma importação confirmada</span>{% endif %}</p>{% endif %}
     </div>
   </div>
   {% with current=request.resolver_match %}
