@@ -1,6 +1,6 @@
 """Authorized supplier/region stock and movements between confirmed daily bases."""
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from django.utils import timezone
 
 from accounts.access import visible_episodes, visible_suppliers
@@ -60,6 +60,7 @@ def supplier_board(user, params):
                 "branch_key": branch_key(branch),
                 "plates": {segment: set() for segment in SEGMENT_LABELS},
                 "segments": set(),
+                "includes_nde12": False,
             }
         return rows[key]
 
@@ -72,25 +73,60 @@ def supplier_board(user, params):
         for segment in SEGMENT_LABELS
     }
     bases = {base.pk: base for pair in pairs.values() for base in pair}
-    contents = defaultdict(lambda: defaultdict(set))
-    item_counts = defaultdict(int)
-    relevant_segments = set()
-    for item in DailySnapshotItem.objects.filter(snapshot_id__in=bases).values_list(
-        "snapshot_id", "plate", "service_order", "region_id", "supplier_id"
+    items = list(
+        DailySnapshotItem.objects.filter(snapshot_id__in=bases).values_list(
+            "snapshot_id", "plate", "service_order", "region_id", "supplier_id"
+        )
+    )
+    item_counts = Counter(item[0] for item in items)
+    rac_base = pairs["RAC"][0] if pairs["RAC"] else None
+    rac_regions = defaultdict(set)
+    if (
+        rac_base
+        and rac_base.attribution_captured
+        and item_counts[rac_base.pk] == rac_base.stock
     ):
-        snapshot_id, plate, order, region, supplier = item
-        item_counts[snapshot_id] += 1
+        # Resolve a visible CNPJ from the full confirmed RAC reference, not a
+        # partially visible subset. Plate counts remain portfolio-scoped below.
+        for snapshot_id, _, _, region, supplier in items:
+            if (
+                snapshot_id == rac_base.pk
+                and supplier in suppliers
+                and regions.get(region, "").strip().upper() in {"NDE2", "NDE3", "NDE4"}
+            ):
+                rac_regions[supplier].add(region)
+    subdivisions = {
+        supplier: next(iter(choices))
+        for supplier, choices in rac_regions.items()
+        if len(choices) == 1
+    }
+
+    def allocated_region(region, supplier, segment):
+        if (
+            segment in ("GF", "MEOO")
+            and regions.get(region, "").strip().upper() == "NDE12"
+        ):
+            return subdivisions.get(supplier, region)
+        return region
+
+    contents = defaultdict(lambda: defaultdict(set))
+    mapped_current = set()
+    relevant_segments = set()
+    for snapshot_id, plate, order, region, supplier in items:
+        segment = bases[snapshot_id].segment
         if (plate, order) not in allowed:
             continue
-        relevant_segments.add(bases[snapshot_id].segment)
+        relevant_segments.add(segment)
         if not bases[snapshot_id].attribution_captured:
             continue
         if (
             supplier is not None and supplier not in suppliers
         ) or region not in regions:
             continue
-        key = (region, supplier)
-        row_for(*key)["segments"].add(bases[snapshot_id].segment)
+        key = (allocated_region(region, supplier, segment), supplier)
+        row_for(*key)["segments"].add(segment)
+        if key[0] != region and snapshot_id == pairs[segment][0].pk:
+            mapped_current.add((snapshot_id, key))
         contents[snapshot_id][key].add(plate)
     ready = {
         segment: len(pair) == 2
@@ -114,6 +150,7 @@ def supplier_board(user, params):
             row = row_for(*key)
             row["plates"][segment].update(plates)
             row["segments"].add(segment)
+            row["includes_nde12"] |= (pairs[segment][0].pk, key) in mapped_current
     # RAC and legacy GF bases keep their current authorized episode counts.
     for plate, _, region, supplier, segment, present, closed in episodes:
         if (
@@ -123,9 +160,11 @@ def supplier_board(user, params):
         ):
             continue
         if present and closed is None:
-            row = row_for(region, supplier)
+            target = allocated_region(region, supplier, segment)
+            row = row_for(target, supplier)
             row["plates"][segment].add(plate)
             row["segments"].add(segment)
+            row["includes_nde12"] |= target != region
     active_segments = {segment for row in rows.values() for segment in row["segments"]}
     active_segments.update(relevant_segments)
     active_segments.update(
