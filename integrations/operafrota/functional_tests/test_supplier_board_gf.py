@@ -24,7 +24,7 @@ class SupplierBoardGFTests(TestCase):
         fixtures.SupplierBoardTests.setUp(self)
         self.north.code = "NDE3"
         self.north.save()
-        self.south.code = "NDE12"
+        self.south.code = "NDE8"
         self.south.save()
 
     def mixed_rows(self, region="NDE3"):
@@ -55,8 +55,8 @@ class SupplierBoardGFTests(TestCase):
         self.supplier_a.region = self.south
         self.supplier_a.save()
         mixed = self.mixed_rows() + [
-            self.row("GFB0001", "GF-SUL", region="NDE12"),
-            self.row("ASB0001", "AS-SUL", kind="MEOO", region="NDE12"),
+            self.row("GFB0001", "GF-SUL", region="NDE8"),
+            self.row("ASB0001", "AS-SUL", kind="MEOO", region="NDE8"),
         ]
         self.import_pair(mixed)
         response = self.report(regiao=str(self.north.pk), ramo="mecanica")
