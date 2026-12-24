@@ -14,10 +14,14 @@ class ProductivityTests(TestCase):
     episode = fixtures.TechnicianFilterTests.episode
 
     def setUp(self):
-        fixtures.TechnicianFilterTests.setUp(self)
         self.now = timezone.make_aware(
             datetime.combine(timezone.localdate(), time(hour=12))
         )
+        # Create sessions and fixture data on the same clock used by the requests.
+        self.enterContext(
+            patch("django.utils.timezone.now", side_effect=lambda: self.now)
+        )
+        fixtures.TechnicianFilterTests.setUp(self)
 
     def rows(self, params=None):
         with patch("dashboards.views.timezone.now", return_value=self.now):

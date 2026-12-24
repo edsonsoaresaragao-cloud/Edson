@@ -1,5 +1,6 @@
 import re
 from html import unescape
+from urllib.parse import parse_qs, urlsplit
 
 from django.test import TestCase
 from django.urls import reverse
@@ -90,7 +91,17 @@ class SupplierPlateServiceTests(TestCase):
         self.assertContains(response, ">TYK0F00</a>", count=1)
         for episode in [self.a1, second]:
             url = reverse("tracking:detail", args=[episode.pk])
-            self.assertIn(f'href="{url}">{episode.service_order}</a>', body)
+            link = unescape(
+                re.search(
+                    r'href="([^"]+)">' + re.escape(episode.service_order) + r"</a>",
+                    body,
+                ).group(1)
+            )
+            self.assertEqual(urlsplit(link).path, url)
+            self.assertEqual(
+                parse_qs(urlsplit(link).query)["return_to"],
+                [reverse("suppliers:detail", args=[self.supplier_a.pk])],
+            )
         self.assertEqual(list(Episode.all_objects.order_by("pk").values()), before)
 
     def test_ss_from_other_suppliers_closed_or_deleted_do_not_enter_the_cell(self):

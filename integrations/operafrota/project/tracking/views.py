@@ -7,6 +7,7 @@ from .forms import EpisodeForm, UpdateForm, CloseForm
 from .models import Episode, UpdatePhoto
 from .services import register_update, close_episode, reopen_episode
 from accounts.access import visible_episodes, visible_suppliers
+from .navigation import episode_navigation
 
 
 @login_required
@@ -43,14 +44,19 @@ def episode_detail(request, pk):
         ),
         pk=pk,
     )
-    order = request.GET.get("ordem", "desc")
+    order = "asc" if request.GET.get("ordem") == "asc" else "desc"
     updates = e.updates.all().order_by(
-        "created_at" if order == "asc" else "-created_at"
+        *(["created_at", "pk"] if order == "asc" else ["-created_at", "-pk"])
     )
     return render(
         request,
         "tracking/detail.html",
-        {"episode": e, "updates": updates, "order": order},
+        {
+            "episode": e,
+            "updates": updates,
+            "order": order,
+            **episode_navigation(request, e),
+        },
     )
 
 
@@ -58,6 +64,7 @@ def episode_detail(request, pk):
 @permission_required("tracking.add_update", raise_exception=True)
 def quick_update(request, pk):
     e = get_object_or_404(visible_episodes(request.user), pk=pk, closed_at__isnull=True)
+    navigation = episode_navigation(request, e)
     can_assign = request.user.has_perm("tracking.change_episode")
     form = UpdateForm(
         request.POST or None,
@@ -94,8 +101,12 @@ def quick_update(request, pk):
         if photo:
             UpdatePhoto.objects.create(update=up, image=photo, uploaded_by=request.user)
         messages.success(request, "Atualização registrada com histórico.")
-        return redirect("tracking:detail", pk=e.pk)
-    return render(request, "tracking/quick_update.html", {"form": form, "episode": e})
+        return redirect(navigation["episode_detail_url"])
+    return render(
+        request,
+        "tracking/quick_update.html",
+        {"form": form, "episode": e, **navigation},
+    )
 
 
 @login_required

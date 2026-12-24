@@ -6,8 +6,8 @@
     <tbody>
       {% for group in plate_groups %}
       <tr data-supplier-plate="{{ group.grouper }}">
-        <td><a href="{% url 'tracking:detail' group.list.0.pk %}">{{ group.grouper }}</a></td>
-        <td><div class="d-flex flex-column gap-1 text-nowrap">{% for e in group.list %}<a href="{% url 'tracking:detail' e.pk %}">{{ e.service_order }}</a>{% endfor %}</div></td>
+        <td><a href="{% url 'tracking:detail' group.list.0.pk %}?return_to={{ request.get_full_path|urlencode }}">{{ group.grouper }}</a></td>
+        <td><div class="d-flex flex-column gap-1 text-nowrap">{% for e in group.list %}<a href="{% url 'tracking:detail' e.pk %}?return_to={{ request.get_full_path|urlencode }}">{{ e.service_order }}</a>{% endfor %}</div></td>
         <td><div class="d-flex flex-column gap-1 text-nowrap">{% for e in group.list %}<span>{{ e.bi_idle_days }}</span>{% endfor %}</div></td>
         <td><div class="d-flex flex-column gap-1 text-nowrap">{% for e in group.list %}<span>{{ e.status }}</span>{% endfor %}</div></td>
         <td><div class="d-flex flex-column gap-1 text-nowrap">{% for e in group.list %}<span>{{ e.assigned_to|default:'-' }}</span>{% endfor %}</div></td>

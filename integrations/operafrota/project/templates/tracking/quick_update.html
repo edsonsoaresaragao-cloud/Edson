@@ -1,10 +1,7 @@
 {% extends 'base.html' %}{% load static %}
 {% block content %}
 <div class="d-flex justify-content-end mb-3">
-  <a class="btn btn-outline-secondary d-inline-flex align-items-center gap-2" href="{% url 'tracking:detail' episode.pk %}" data-history-back title="Voltar à página anterior"><span aria-hidden="true">←</span> Voltar</a>
+  <a class="btn btn-outline-secondary d-inline-flex align-items-center gap-2" href="{{ episode_detail_url }}" title="Voltar ao histórico"><span aria-hidden="true">←</span> Voltar</a>
 </div>
-<div class="mx-auto mobile-form"><h1 class="h4">Atualização rápida: {{ episode.vehicle.plate }} <span class="badge text-bg-success">{{ episode.vehicle.get_segment_display }}</span></h1><div class="alert alert-light"><b>{{ episode.status }}</b> · Tempo parado BI: {{ episode.bi_idle_days }} dias · {{ episode.assigned_to|default:'Sem responsável' }}</div><form method="post" enctype="multipart/form-data" class="card card-body">{% csrf_token %}<input type="hidden" name="mobile" value="1">{{ form.as_p }}<button class="btn btn-primary btn-lg">Registrar atualização</button></form></div>
-{% endblock %}
-{% block scripts %}
-<script src="{% static 'js/history-back.js' %}" defer></script>
+<div class="mx-auto mobile-form"><h1 class="h4">Atualização rápida: {{ episode.vehicle.plate }} <span class="badge text-bg-success">{{ episode.vehicle.get_segment_display }}</span></h1><div class="alert alert-light"><b>{{ episode.status }}</b> · Tempo parado BI: {{ episode.bi_idle_days }} dias · {{ episode.assigned_to|default:'Sem responsável' }}</div><form method="post" enctype="multipart/form-data" class="card card-body">{% csrf_token %}<input type="hidden" name="mobile" value="1"><input type="hidden" name="return_to" value="{{ return_to }}">{{ form.as_p }}<button class="btn btn-primary btn-lg">Registrar atualização</button></form></div>
 {% endblock %}
