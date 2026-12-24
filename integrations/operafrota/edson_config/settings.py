@@ -110,6 +110,9 @@ for template in TEMPLATES:
             GATEWAY_ROOT / "corporate_access" / "templates",
             *template.get("DIRS", []),
         ]
+        template["OPTIONS"]["context_processors"].append(
+            "imports_app.context_processors.bi_import_status"
+        )
 MEDIA_URL = "/operafrota/media/"
 MEDIA_ROOT = "/data/media"
 FILE_UPLOAD_PERMISSIONS = 0o600
