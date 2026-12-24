@@ -229,7 +229,7 @@ class SupplierNPSCatalogTests(TestCase):
             (catalog.city, catalog.state, catalog.district, catalog.owner_name),
             ("", "", "", ""),
         )
-        self.assertEqual(self.by_tax(self.listing(q="Cidade da rede")), {})
+        self.assertEqual(set(self.by_tax(self.listing(q="Cidade da rede"))), {TAX_A})
         self.post_nps(
             [self.row() + ["NPS1", "Cidade do NPS", "CE", "Nome NPS"]], optional=True
         )
@@ -267,8 +267,14 @@ class SupplierNPSCatalogTests(TestCase):
             set(self.by_tax(self.listing(q="12.345.678/0001-99"))), {TAX_A}
         )
 
-    def test_existing_history_is_preserved_without_claiming_network_names_as_nps(self):
+    def test_existing_history_uses_registration_without_changing_saved_nps(self):
         supplier = self.supplier()
+        supplier.display_name = "CENTRO DE MANUTENÇÃO SINTÉTICO"
+        supplier.city = "SALVADOR"
+        supplier.state = "BA"
+        supplier.save()
+        self.region.code = "NDE8"
+        self.region.save()
         plates = ["abc1d23", "ABC1D23", "ABC-1D2"]
         for index, plate in enumerate(plates):
             NPSResponse.objects.create(
@@ -290,11 +296,102 @@ class SupplierNPSCatalogTests(TestCase):
         )
         self.assertFalse(SupplierNPSCatalog.objects.exists())
         result = self.listing()
-        self.assertTrue(result.context["pending_catalog"])
         self.assertContains(result, TAX_A)
-        self.assertNotContains(result, "Nome vindo da rede")
+        self.assertContains(result, "CENTRO DE MANUTENÇÃO SINTÉTICO")
+        self.assertContains(result, "SALVADOR/BA")
+        self.assertContains(result, "NDE8")
+        self.assertContains(result, "Técnico Sintético")
         self.assertEqual(self.by_tax(result)[TAX_A].nps_plates, 1)
-        self.assertContains(result, "Reimporte a planilha de NPS")
+        self.assertNotContains(result, "Reimporte a planilha de NPS")
+        self.assertFalse(SupplierNPSCatalog.objects.exists())
+        for query in ["manutencao", "NDE8", "tecnico sintetico", "SALVADOR"]:
+            self.assertEqual(set(self.by_tax(self.listing(q=query))), {TAX_A})
+        detail = self.client.get(reverse("suppliers:detail", args=[supplier.pk]))
+        self.assertContains(detail, "CENTRO DE MANUTENÇÃO SINTÉTICO")
+        self.assertContains(detail, "NDE8")
+
+    def test_partial_nps_identity_supplements_only_missing_fields_and_is_searchable(
+        self,
+    ):
+        supplier = self.supplier()
+        self.region.code = "NDE12"
+        self.region.save()
+        self.post_nps([self.row(name="Nome informado no NPS")])
+        before = SupplierNPSCatalog.objects.values().get()
+        listed = self.by_tax(self.listing())[TAX_A]
+        identity = listed.catalog_identity
+        self.assertEqual(identity.display_name, "Nome informado no NPS")
+        self.assertEqual(identity.district, "NDE12")
+        self.assertEqual(identity.owner_name, "Técnico Sintético")
+        self.assertEqual(identity.city, "Cidade da rede")
+        self.assertEqual(listed.nps_plates, 1)
+        for query in ["NDE12", "tecnico sintetico", "Cidade da rede"]:
+            self.assertEqual(set(self.by_tax(self.listing(q=query))), {TAX_A})
+        self.assertEqual(self.by_tax(self.listing(q="Nome vindo da rede")), {})
+        self.assertEqual(SupplierNPSCatalog.objects.values().get(), before)
+        self.post_nps(
+            [
+                self.row(name="Nome do NPS novo")
+                + ["NDE2", "Natal", "RN", "Nome do NPS"]
+            ],
+            optional=True,
+        )
+        current = self.by_tax(self.listing())[TAX_A].catalog_identity
+        self.assertEqual(
+            (current.display_name, current.district, current.owner_name),
+            ("Nome do NPS novo", "NDE2", "Nome do NPS"),
+        )
+        self.assertEqual((current.city, current.state), ("Natal", "RN"))
+        self.assertEqual(self.by_tax(self.listing(q="NDE12")), {})
+        supplier.refresh_from_db()
+        self.assertEqual(supplier.owner, self.operator)
+
+    def test_cnpj_placeholder_uses_registered_legal_name_and_imported_responsible(self):
+        supplier = self.supplier()
+        supplier.display_name = TAX_A
+        supplier.legal_name = "Oficina & <Nome literal>"
+        supplier.owner = None
+        supplier.owner_source_name = "Responsável importado"
+        supplier.save()
+        self.post_nps([self.row(name="12.345.678/0001-99")])
+        profile = SupplierNPSCatalog.objects.get()
+        profile.district = "SEM-DISTRITO"
+        profile.save()
+        result = self.listing()
+        identity = self.by_tax(result)[TAX_A].catalog_identity
+        self.assertEqual(identity.display_name, "Oficina & <Nome literal>")
+        self.assertEqual(identity.district, self.region.code)
+        self.assertEqual(identity.owner_name, "Responsável importado")
+        self.assertContains(result, "Oficina &amp; &lt;Nome literal&gt;")
+        for query in ["oficina", "responsavel importado"]:
+            self.assertEqual(set(self.by_tax(self.listing(q=query))), {TAX_A})
+        visit = self.client.get(reverse("suppliers:visit_create"))
+        self.assertContains(visit, "Oficina &amp; &lt;Nome literal&gt;")
+        profile.refresh_from_db()
+        self.assertEqual(profile.display_name, "12.345.678/0001-99")
+
+    def test_unknown_registration_stays_unidentified_and_owner_username_is_supported(
+        self,
+    ):
+        supplier = self.supplier()
+        supplier.display_name = supplier.legal_name = TAX_A
+        supplier.owner = supplier.region = None
+        supplier.city = supplier.state = ""
+        supplier.save()
+        self.post_nps([self.row(name=TAX_A)])
+        result = self.listing()
+        identity = self.by_tax(result)[TAX_A].catalog_identity
+        self.assertEqual(identity.display_name, TAX_A)
+        self.assertEqual((identity.district, identity.owner_name), ("", ""))
+        self.assertContains(result, "Sem responsável")
+        self.operator.first_name = self.operator.last_name = ""
+        self.operator.save()
+        supplier.owner = self.operator
+        supplier.save()
+        self.assertEqual(
+            self.by_tax(self.listing())[TAX_A].catalog_identity.owner_name,
+            self.operator.username,
+        )
 
     def test_source_names_do_not_grant_portfolio_access(self):
         self.supplier()
@@ -309,12 +406,22 @@ class SupplierNPSCatalogTests(TestCase):
         )
         foreign.refresh_from_db()
         self.assertEqual(foreign.owner, self.admin)
+        legacy_foreign = self.supplier("34567890000177", owner=self.admin)
+        legacy_foreign.display_name = "Legado de outra carteira"
+        legacy_foreign.save()
+        NPSResponse.objects.create(
+            supplier=legacy_foreign,
+            response_date=date(2026, 6, 1),
+            score=10,
+            source_key="foreign-legacy",
+        )
         self.client.force_login(self.operator)
         own = self.listing()
         self.assertEqual(set(self.by_tax(own)), {TAX_A})
         self.assertNotContains(own, TAX_B)
         self.assertNotContains(own, "Fornecedor fora da carteira")
         self.assertEqual(self.by_tax(self.listing(q=TAX_B)), {})
+        self.assertEqual(self.by_tax(self.listing(q="Legado de outra carteira")), {})
         self.assertEqual(
             self.client.get(reverse("suppliers:detail", args=[foreign.pk])).status_code,
             404,

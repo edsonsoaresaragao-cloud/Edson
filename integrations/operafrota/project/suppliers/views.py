@@ -1,7 +1,6 @@
 from django.contrib.auth.decorators import login_required, permission_required
 from django.core.paginator import Paginator
 from django.db.models import Max
-from suppliers.models import NPSResponse
 from django.shortcuts import render, get_object_or_404, redirect
 from django.contrib import messages
 from vehicles.models import Supplier
@@ -9,7 +8,7 @@ from tracking.models import Episode
 from .forms import VisitForm, SupplierOwnerForm
 from accounts.access import visible_episodes, visible_suppliers
 from .board import supplier_board
-from .catalog import catalog_suppliers, search_catalog
+from .catalog import catalog_suppliers, search_catalog, supplier_identity
 
 
 @login_required
@@ -35,14 +34,15 @@ def supplier_list(request):
         )
     if request.GET.get("owner") == "none":
         qs = qs.filter(owner__isnull=True)
-    pending_catalog = qs.filter(nps_catalog__isnull=True).exists()
     page = Paginator(
         qs.order_by("-nps_plates", "nps_catalog__display_name", "tax_id"), 50
     ).get_page(request.GET.get("page"))
+    for supplier in page.object_list:
+        supplier.catalog_identity = supplier_identity(supplier)
     return render(
         request,
         "suppliers/list.html",
-        {"suppliers": page, "page": page, "q": q, "pending_catalog": pending_catalog},
+        {"suppliers": page, "page": page, "q": q},
     )
 
 
@@ -50,10 +50,12 @@ def supplier_list(request):
 @permission_required("tracking.view_episode", raise_exception=True)
 def detail(request, pk):
     s = get_object_or_404(
-        visible_suppliers(request.user).select_related("nps_catalog", "region"), pk=pk
+        visible_suppliers(request.user).select_related(
+            "nps_catalog", "region", "owner"
+        ),
+        pk=pk,
     )
-    catalog = getattr(s, "nps_catalog", None)
-    from_nps = catalog is not None or NPSResponse.objects.filter(supplier=s).exists()
+    identity = supplier_identity(s)
     episodes = (
         visible_episodes(request.user)
         .filter(supplier=s, closed_at__isnull=True)
@@ -64,15 +66,9 @@ def detail(request, pk):
         "suppliers/detail.html",
         {
             "supplier": s,
-            "supplier_title": (
-                catalog.display_name
-                if catalog
-                else (s.tax_id if from_nps else s.display_name)
-            ),
-            "supplier_city": catalog.city if catalog else ("" if from_nps else s.city),
-            "supplier_district": (
-                catalog.district if catalog else ("" if from_nps else s.region)
-            ),
+            "supplier_title": identity.display_name,
+            "supplier_city": identity.city,
+            "supplier_district": identity.district,
             "episodes": episodes,
             "visits": s.visits.all()[:20],
             "nps": s.nps_snapshots.all()[:12],
