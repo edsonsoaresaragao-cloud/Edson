@@ -60,7 +60,6 @@ def detail(request, pk):
         visible_episodes(request.user)
         .filter(supplier=s, closed_at__isnull=True)
         .select_related("vehicle", "assigned_to", "status")
-        .order_by("vehicle__plate", "pk")
     )
     return render(
         request,
