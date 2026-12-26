@@ -1,4 +1,5 @@
 from datetime import timedelta
+from unittest.mock import patch
 from urllib.parse import urlencode
 
 from django.test import TestCase
@@ -112,6 +113,55 @@ class SecondaryStageImportTests(TestCase):
         for index, episode in enumerate(episodes):
             episode.refresh_from_db()
             self.assertEqual(episode.bi_secondary_stage, "PEÇAS" if index == 0 else "")
+
+    def test_dashboard_uses_saved_secondary_stage_without_reopening_the_source(self):
+        row = self.row("GFA1A11", "SS-GF")
+        row[3] = "ETAPA PRIMÁRIA"
+        job = self.upload(
+            [row + ["ETAPA DO ARQUIVO"]], segment="GF", headings=["Etapa Secundária"]
+        )
+        self.confirm(job)
+        Episode.objects.update(
+            bi_primary_stage="VALOR PRIMÁRIO LEGADO", bi_secondary_stage="ETAPA SALVA"
+        )
+        before = list(Episode.objects.values())
+        with patch.object(
+            job.stored_file.storage,
+            "open",
+            side_effect=AssertionError("O painel não deve reabrir a planilha"),
+        ) as opened:
+            response = self.client.get(reverse("dashboard"))
+        self.assertEqual(response.status_code, 200)
+        opened.assert_not_called()
+        group = next(
+            item
+            for item in response.context["secondary_stage_groups"]
+            if item["key"] == "gf"
+        )
+        self.assertEqual(group["stages"], [{"label": "ETAPA SALVA", "count": 1}])
+        self.assertContains(response, "Etapa secundária · GF + ASSINATURA")
+        self.assertNotContains(response, "Etapa primária · GF + ASSINATURA")
+        self.assertEqual(list(Episode.objects.values()), before)
+
+    def test_existing_primary_data_survives_new_import_and_secondary_recovery(self):
+        row = self.row("GFA1A11", "SS-GF")
+        self.confirm(
+            self.upload([row + ["PEÇAS"]], segment="GF", headings=["Etapa Secundária"])
+        )
+        Episode.objects.update(bi_primary_stage="VALOR PRIMÁRIO LEGADO")
+        self.confirm(
+            self.upload(
+                [row + ["RECEBIMENTO"]], segment="GF", headings=["Etapa Secundária"]
+            )
+        )
+        self.assertEqual(
+            Episode.objects.get().bi_primary_stage, "VALOR PRIMÁRIO LEGADO"
+        )
+        Episode.objects.update(bi_secondary_stage="")
+        refresh_saved_bases()
+        episode = Episode.objects.get()
+        self.assertEqual(episode.bi_secondary_stage, "RECEBIMENTO")
+        self.assertEqual(episode.bi_primary_stage, "VALOR PRIMÁRIO LEGADO")
 
 
 class SecondaryStageDashboardTests(TestCase):
