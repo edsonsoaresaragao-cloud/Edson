@@ -36,16 +36,36 @@
     for (const row of data.links) {
       const matches = parents[field].every((parent) => {
         const value = selected[parent];
-        if (!value) return true;
+        if (!value.length) return true;
         const actual = row[keys.indexOf(parent)];
-        return parent === "fornecedor" ? supplierMatches(value, actual) : value === actual;
+        return parent === "fornecedor" ? value.some((item) => supplierMatches(item, actual)) : value.includes(actual);
       });
       if (matches) allowed.add(row[keys.indexOf(field)]);
     }
     return data.fields[field].filter((item) => allowed.has(item.value));
   }
   function values() {
-    return Object.fromEntries(keys.map((key) => [key, String(controls[key].getValue() || "")]));
+    return Object.fromEntries(keys.map((key) => [key, [...controls[key].getValue()]]));
+  }
+  function prepareRemoval(control, key) {
+    control.settings.placeholder = control.items.length ? "" : placeholders[key];
+    control.inputState();
+    control.control.querySelectorAll('.item[data-value]').forEach((item) => {
+      const remove = item.querySelector('.remove');
+      if (!remove || remove.dataset.filterReady) return;
+      remove.dataset.filterReady = 'true';
+      remove.href = '#';
+      remove.setAttribute('role', 'button');
+      remove.setAttribute('aria-label', `Remover ${control.options[item.dataset.value]?.text || item.dataset.value} de ${labels[key]}`);
+      remove.tabIndex = 0;
+      remove.addEventListener('keydown', (event) => {
+        if (!['Enter', ' '].includes(event.key)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        control.removeItem(item.dataset.value);
+        control.focus();
+      });
+    });
   }
   function rebuild(selected) {
     for (const key of keys) {
@@ -57,6 +77,8 @@
         else control.addOption({...item});
       }
       control.refreshOptions(false);
+      if (!control.hasOptions && !control.inputValue()) control.close();
+      prepareRemoval(control, key);
       control.wrapper.classList.toggle("filter-searching", Boolean(control.control_input.value));
     }
   }
@@ -69,55 +91,63 @@
       : changed === "tecnico" ? ["fornecedor"] : [];
     const cleared = [];
     for (const key of descendants) {
-      if (!selected[key]) continue;
+      if (!selected[key].length) continue;
       const choices = options(key, selected);
-      const compatible = choices.some((item) => key === "fornecedor"
-        ? supplierMatches(selected[key], item.value) : selected[key] === item.value);
-      if (!compatible) {
-        selected[key] = "";
-        controls[key].clear(true);
+      const compatible = selected[key].filter((value) => choices.some((item) => key === "fornecedor"
+        ? supplierMatches(value, item.value) : value === item.value));
+      if (compatible.length !== selected[key].length) {
+        selected[key] = compatible;
+        controls[key].setValue(compatible, true);
         cleared.push(labels[key]);
       }
     }
     rebuild(selected);
     syncing = false;
     if (status) status.textContent = cleared.length
-      ? `${cleared.join(" e ")} sem vínculo com a nova seleção: seleção limpa. Aplique os filtros para atualizar os resultados.`
+      ? `Opções de ${cleared.join(" e ")} sem vínculo foram removidas. As demais seleções foram mantidas. Aplique os filtros para atualizar os resultados.`
       : "Listas sincronizadas. Aplique os filtros para atualizar os resultados.";
   }
 
   for (const key of keys) {
     const element = form.querySelector(`[data-filter-field="${key}"]`);
-    const initial = data.selected[key] || "";
+    const initial = data.selected[key] || [];
     const choices = data.fields[key].map((item) => ({...item}));
-    if (initial && !choices.some((item) => item.value === initial)) {
-      choices.push({value: initial, text: key === "fornecedor" ? initial : `${labels[key]} indisponível`});
+    for (const value of initial) {
+      if (!choices.some((item) => item.value === value)) {
+        choices.push({value, text: key === "fornecedor" ? value : `${labels[key]} indisponível`});
+      }
     }
     const configuration = {
-      maxItems: 1,
+      maxItems: null,
       maxOptions: 100,
       refreshThrottle: 0,
       options: choices,
-      items: initial ? [initial] : [],
+      items: initial,
       valueField: "value",
       labelField: "text",
       searchField: ["text", "search", "tax"],
       placeholder: placeholders[key],
-      plugins: {clear_button: {title: "Limpar seleção"}},
-      closeAfterSelect: true,
+      plugins: {remove_button: {title: "Remover seleção"}, clear_button: {title: "Limpar todas as seleções"}},
+      closeAfterSelect: false,
+      delimiter: "\u001f",
       selectOnTab: false,
       create: key === "fornecedor" ? (input) => ({value: input.trim(), text: input.trim()}) : false,
       createOnBlur: key === "fornecedor",
       persist: false,
       render: {
         option: (item, escape) => `<div><span>${escape(item.text)}</span>${item.tax ? `<small>${escape(item.tax)}</small>` : ""}</div>`,
-        item: (item, escape) => `<div title="${escape(item.tax || item.text)}">${escape(item.text)}</div>`,
+        item: (item, escape) => `<div title="${escape(item.tax ? `${item.text} · ${item.tax}` : item.text)}"><span class="filter-item-label">${escape(item.text)}</span></div>`,
         no_results: () => '<div class="no-results">Nenhuma opção compatível com a busca.</div>',
         option_create: (item, escape) => `<div class="create">Pesquisar por <strong>${escape(item.input)}</strong></div>`,
       },
     };
-    if (key === "fornecedor") configuration.delimiter = "\u001f";
     controls[key] = new TomSelect(element, configuration);
+    controls[key].on("item_add", () => {
+      controls[key].setTextboxValue("");
+      controls[key].refreshOptions(false);
+      if (!controls[key].hasOptions) controls[key].close();
+    });
+    controls[key].dropdown_content.setAttribute('aria-multiselectable', 'true');
     element.setAttribute("aria-hidden", "true");
     controls[key].control_input.removeAttribute("aria-labelledby");
     controls[key].control_input.setAttribute("aria-label", labels[key]);
@@ -144,13 +174,11 @@
     lastChanged = key;
     if (scheduled) return;
     scheduled = true;
-    // A single-item replacement can emit a temporary clear before item_add.
-    // Reconcile only the completed selection, never that intermediate state.
+    // Reconcile a completed add/remove operation once, including batched clears.
     queueMicrotask(() => {
       scheduled = false;
       const changed = lastChanged;
       synchronize(changed);
-      controls[changed].close();
     });
   });
 })();

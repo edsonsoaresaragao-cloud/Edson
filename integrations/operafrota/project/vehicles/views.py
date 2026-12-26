@@ -1,6 +1,5 @@
 import csv
 from datetime import datetime, time, timedelta
-from urllib.parse import urlencode
 
 from django.contrib.auth.decorators import login_required, permission_required
 from django.core.paginator import Paginator
@@ -14,7 +13,12 @@ from tracking.models import Update
 from accounts.access import visible_episodes
 from .technicians import with_technician_names
 from .ordering import order_by_supplier
-from .filtering import apply_episode_filters, operation_filter_context, search_text
+from .filtering import (
+    apply_episode_filters,
+    operation_filter_context,
+    parameter_query,
+    search_text,
+)
 from .segments import segment_label
 
 
@@ -47,12 +51,8 @@ def filtered(request, qs=None):
 
 
 def operation_query(params):
-    return urlencode(
-        {
-            key: params[key]
-            for key in ("q", "regiao", "tecnico", "fornecedor", "segmento", "ordem")
-            if params.get(key)
-        }
+    return parameter_query(
+        params, ("q", "regiao", "tecnico", "fornecedor", "segmento", "ordem")
     )
 
 

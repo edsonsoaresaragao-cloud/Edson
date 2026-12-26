@@ -1,0 +1,7 @@
+<div class="filter-field">
+  <label for="{{ element_id }}">{{ label }}</label>
+  <select class="form-select" id="{{ element_id }}" name="{{ field }}" data-filter-field="{{ field }}" aria-label="{{ aria_label|default:label }}" multiple size="4">
+    <option value="">{{ placeholder }}</option>
+    {% for option in options %}<option value="{{ option.value }}" {% if option.value in selected %}selected{% endif %}>{{ option.text }}</option>{% endfor %}
+  </select>
+</div>

@@ -4,7 +4,13 @@
 .filter-field .ts-control > input { min-width: 0 !important; min-height: 0 !important; max-width: 100%; padding: 0 !important; margin: 0 !important; color: var(--ink); background: transparent !important; border: 0 !important; box-shadow: none !important; font-size: 12px; }
 .filter-field .ts-control > input::placeholder { color: var(--muted); opacity: 1; }
 .filter-field .ts-control > .item { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-.filter-field .ts-wrapper.filter-searching .ts-control > .item { display: none; }
+.filter-field .ts-wrapper.single.filter-searching .ts-control > .item { display: none; }
+.filter-field .ts-wrapper.multi .ts-control { flex-wrap: wrap; gap: 5px; padding: 7px 34px 7px 8px; }
+.filter-field .ts-wrapper.multi .ts-control > .item { display: inline-flex; align-items: center; min-width: 0; max-width: 100%; margin: 0; padding: 3px 6px; overflow: visible; color: var(--ink); background: var(--surface-raised); border: 1px solid var(--line); border-radius: 5px; }
+.filter-field .filter-item-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.filter-field .ts-wrapper.multi .item .remove { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 24px; width: 24px; height: 24px; margin: -3px -6px -3px 4px; padding: 0; border-left: 1px solid var(--line); color: var(--muted); text-decoration: none; }
+.filter-field .ts-wrapper.multi .item .remove:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 1px; }
+.filter-field select[multiple]:not(.tomselected) { min-height: 104px; }
 .filter-field .ts-wrapper.focus .ts-control { border-color: var(--accent-text); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 17%, transparent); }
 .filter-field .ts-wrapper.single .ts-control::after { content: ""; display: block; position: absolute; width: 0; height: 0; border-style: solid; border-width: 5px 4px 0; border-color: var(--muted) transparent transparent; right: 13px; top: 50%; margin-top: -2px; pointer-events: none; }
 .filter-field .ts-wrapper.has-items .ts-control::after { display: none; }
@@ -22,6 +28,7 @@
 .filter-sync-status { margin: 7px 0 0; color: var(--accent-text); font-size: 11px; }
 .filter-sync-status:empty { display: none; }
 @media(max-width:600px) {
+  .filter-field .ts-wrapper.multi .item .remove { flex-basis: 32px; width: 32px; height: 32px; }
   .filter-field .ts-control { min-height: 44px; }
   .filter-field .ts-wrapper .clear-button { width: 32px; height: 32px; }
   .filter-field .ts-dropdown .option, .filter-field .ts-dropdown .create { min-height: 44px; }

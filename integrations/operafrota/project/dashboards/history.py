@@ -2,13 +2,13 @@
 
 from accounts.access import visible_episodes
 from tracking.models import DailySnapshot, DailySnapshotItem
-from vehicles.filtering import SEGMENTS, apply_episode_filters, filter_values
+from vehicles.filtering import SEGMENTS, apply_episode_filters, filter_selections
 from vehicles.segments import segment_label
 from vehicles.technicians import with_technician_names
 
 
 def filtered_plate_history(user, params, current_plates):
-    selected = filter_values(params)
+    selected = filter_selections(params)
     unavailable = {
         "previous_stock": None,
         "new": None,
@@ -51,7 +51,7 @@ def filtered_plate_history(user, params, current_plates):
         for segment, base in previous.items()
     }
     if selected["segmento"]:
-        segments = {selected["segmento"]} & SEGMENTS.keys()
+        segments = set(selected["segmento"]) & SEGMENTS.keys()
     else:
         segments = {
             segment

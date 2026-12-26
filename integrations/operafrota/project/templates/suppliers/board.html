@@ -13,11 +13,11 @@
 <form class="card filter-panel" data-supplier-board-filters>
   <div class="filter-title">{% include 'corporate_access/components/icon.html' with name='filter' %} Filtrar a rede</div>
   <div class="board-filter-grid">
-    <div class="filter-field"><label for="board-region">Região</label><select class="form-select" id="board-region" name="regiao"><option value="">Todas as regiões</option>{% if region_unavailable %}<option value="{{ selected_region }}" selected>Região indisponível</option>{% endif %}{% for value, label in regions %}<option value="{{ value }}" {% if selected_region == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
-    <div class="filter-field"><label for="board-branch">Ramo de atividade</label><select class="form-select" id="board-branch" name="ramo"><option value="">Todos os ramos</option>{% if branch_unavailable %}<option value="{{ selected_branch }}" selected>Ramo indisponível</option>{% endif %}{% for value, label in branches %}<option value="{{ value }}" {% if selected_branch == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+    <div class="filter-field"><label for="board-region">Região</label><select class="form-select" id="board-region" name="regiao" multiple size="4"><option value="">Todas as regiões</option>{% for value in unavailable_regions %}<option value="{{ value }}" selected>Região indisponível</option>{% endfor %}{% for value, label in regions %}<option value="{{ value }}" {% if value in selected_regions %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+    <div class="filter-field"><label for="board-branch">Ramo de atividade</label><select class="form-select" id="board-branch" name="ramo" multiple size="4"><option value="">Todos os ramos</option>{% for value in unavailable_branches %}<option value="{{ value }}" selected>Ramo indisponível</option>{% endfor %}{% for value, label in branches %}<option value="{{ value }}" {% if value in selected_branches %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
     <div class="filter-actions"><button class="btn btn-brand">Aplicar filtros</button><a class="btn btn-outline-secondary" href="{% url 'suppliers:board' %}">Limpar</a></div>
   </div>
-  <p class="filter-guidance mb-0 mt-3">Região → Ramo de atividade. Busque pelo nome em cada filtro.</p>
+  <p class="filter-guidance mb-0 mt-3">Selecione uma ou mais regiões e ramos. Região → Ramo de atividade. Busque pelo nome em cada filtro.</p>
   <p class="filter-sync-status" role="status" aria-live="polite" data-board-status></p>
 </form>
 {{ board_filter_data|json_script:'supplier-board-filter-data' }}

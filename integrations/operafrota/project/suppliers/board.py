@@ -5,7 +5,7 @@ from django.utils import timezone
 
 from accounts.access import visible_episodes, visible_suppliers
 from tracking.models import DailySnapshot, DailySnapshotItem
-from vehicles.filtering import filter_values, search_text
+from vehicles.filtering import filter_selections, parameter_values, search_text
 from vehicles.branches import branch_key, branch_label, branch_sort
 from vehicles.models import Region
 from vehicles.segments import SEGMENT_LABELS
@@ -177,10 +177,13 @@ def supplier_board(user, params):
     uncertain_segments = {segment for segment in active_segments if not ready[segment]}
     # History supplies movements; only rows with current plates belong on the board.
     rows = {key: row for key, row in rows.items() if any(row["plates"].values())}
-    selected_region = filter_values(params)["regiao"]
-    selected_branch = params.get("ramo", "").strip()
-    if selected_branch and selected_branch != "__none__":
-        selected_branch = branch_key(selected_branch)
+    selected_regions = filter_selections(params)["regiao"]
+    selected_branches = list(
+        dict.fromkeys(
+            value if value == "__none__" else branch_key(value)
+            for value in parameter_values(params, "ramo")
+        )
+    )
     region_options = sorted(
         {row["region_id"]: row["region"] for row in rows.values()}.items(),
         key=lambda item: item[1].casefold(),
@@ -189,7 +192,7 @@ def supplier_board(user, params):
         {
             row["branch_key"]: row["branch"]
             for row in rows.values()
-            if not selected_region or row["region_id"] == selected_region
+            if not selected_regions or row["region_id"] in selected_regions
         }.items(),
         key=lambda item: branch_sort(item[1]),
     )
@@ -204,9 +207,9 @@ def supplier_board(user, params):
             search_text(item[1]["name"]),
         ),
     ):
-        if selected_region and row["region_id"] != selected_region:
+        if selected_regions and row["region_id"] not in selected_regions:
             continue
-        if selected_branch and row["branch_key"] != selected_branch:
+        if selected_branches and row["branch_key"] not in selected_branches:
             continue
         required = (row["segments"] or active_segments) | uncertain_segments
         row["movement"] = None
@@ -254,13 +257,21 @@ def supplier_board(user, params):
         },
         "regions": region_options,
         "branches": branch_options,
-        "selected_region": selected_region,
-        "selected_branch": selected_branch,
-        "region_unavailable": bool(
-            selected_region and selected_region not in dict(region_options)
+        "selected_region": selected_regions[-1] if selected_regions else "",
+        "selected_branch": selected_branches[-1] if selected_branches else "",
+        "selected_regions": selected_regions,
+        "selected_branches": selected_branches,
+        "unavailable_regions": [
+            value for value in selected_regions if value not in dict(region_options)
+        ],
+        "unavailable_branches": [
+            value for value in selected_branches if value not in dict(branch_options)
+        ],
+        "region_unavailable": any(
+            value not in dict(region_options) for value in selected_regions
         ),
-        "branch_unavailable": bool(
-            selected_branch and selected_branch not in dict(branch_options)
+        "branch_unavailable": any(
+            value not in dict(branch_options) for value in selected_branches
         ),
         "board_filter_data": [
             {
