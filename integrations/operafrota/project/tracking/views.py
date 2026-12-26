@@ -8,6 +8,7 @@ from .models import Episode, UpdatePhoto
 from .services import register_update, close_episode, reopen_episode
 from accounts.access import visible_episodes, visible_suppliers
 from .navigation import episode_navigation
+from .vehicle_details import rac_vehicle_details
 
 
 @login_required
@@ -55,6 +56,7 @@ def episode_detail(request, pk):
             "episode": e,
             "updates": updates,
             "order": order,
+            "rac_vehicle_details": rac_vehicle_details(e),
             **episode_navigation(request, e),
         },
     )
