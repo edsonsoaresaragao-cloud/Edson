@@ -8,16 +8,13 @@
   <input type="hidden" name="tab" id="dashboard-tab" value="{{ active_tab }}">
   <div class="filter-title">{% include 'corporate_access/components/icon.html' with name='filter' %} Filtrar a operação</div>
   <div class="dashboard-filter-grid">
-    <div class="filter-field"><label for="dashboard-region">Região</label><select class="form-select" id="dashboard-region" name="regiao" data-filter-field="regiao" aria-label="Região"><option value="">Todas as regiões</option>{% if region_unavailable %}<option value="{{ selected_region }}" selected>Região indisponível</option>{% endif %}{% for r in regions %}<option value="{{ r.value }}" {% if selected_region == r.value %}selected{% endif %}>{{ r.text }}</option>{% endfor %}</select></div>
-    <div class="filter-field"><label for="dashboard-technician">Técnico</label><select class="form-select" id="dashboard-technician" name="tecnico" data-filter-field="tecnico" aria-label="Técnico">
-      <option value="">Todos os técnicos</option>{% if technician_unavailable %}<option value="{{ selected_technician }}" selected>Técnico indisponível</option>{% endif %}
-      {% for technician in technicians %}<option value="{{ technician }}" {% if selected_technician == technician %}selected{% endif %}>{{ technician }}</option>{% endfor %}
-    </select></div>
-    <div class="filter-field"><label for="dashboard-supplier">Fornecedor</label><input class="form-control" id="dashboard-supplier" name="fornecedor" data-filter-field="fornecedor" aria-label="Fornecedor ou CNPJ" value="{{ supplier_q }}" placeholder="Fornecedor ou CNPJ"></div>
-    <div class="filter-field"><label for="dashboard-segment">Segmento</label><select name="segmento" id="dashboard-segment" class="form-select" data-filter-field="segmento" aria-label="Segmento"><option value="">Todos os segmentos</option>{% if segment_unavailable %}<option value="{{ selected_segment }}" selected>Segmento indisponível</option>{% endif %}{% for segment in segments %}<option value="{{ segment.value }}" {% if selected_segment == segment.value %}selected{% endif %}>{{ segment.text }}</option>{% endfor %}</select></div>
+    {% include 'vehicles/_operation_filter_field.html' with field='regiao' label='Região' element_id='dashboard-region' options=operation_options.regiao selected=selected_filters.regiao placeholder='Todas as regiões' aria_label='Região' %}
+    {% include 'vehicles/_operation_filter_field.html' with field='tecnico' label='Técnico' element_id='dashboard-technician' options=operation_options.tecnico selected=selected_filters.tecnico placeholder='Todos os técnicos' aria_label='Técnico' %}
+    {% include 'vehicles/_operation_filter_field.html' with field='fornecedor' label='Fornecedor' element_id='dashboard-supplier' options=operation_options.fornecedor selected=selected_filters.fornecedor placeholder='Todos os fornecedores' aria_label='Fornecedor ou CNPJ' %}
+    {% include 'vehicles/_operation_filter_field.html' with field='segmento' label='Segmento' element_id='dashboard-segment' options=operation_options.segmento selected=selected_filters.segmento placeholder='Todos os segmentos' aria_label='Segmento' %}
     <div class="filter-actions"><button class="btn btn-brand">Aplicar filtros</button><a class="btn btn-outline-secondary" data-dashboard-clear href="{% url 'dashboard' %}?tab={{ active_tab }}">Limpar</a></div>
   </div>
-<p class="filter-guidance">Região → Técnico → Fornecedor. O segmento restringe todas as listas.</p>
+<p class="filter-guidance">Selecione uma ou mais opções em cada filtro. Região → Técnico → Fornecedor; os segmentos restringem todas as listas.</p>
   <p class="filter-sync-status" data-filter-status role="status" aria-live="polite"></p>
 </form>
 {{ filter_data|json_script:"operation-filter-data" }}

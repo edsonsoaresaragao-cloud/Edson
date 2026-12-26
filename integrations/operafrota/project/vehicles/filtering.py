@@ -2,6 +2,7 @@
 
 import re
 import unicodedata
+from urllib.parse import urlencode
 
 from django.db.models import Q
 from .segments import normalize_segment, segment_label
@@ -19,12 +20,48 @@ def search_text(value):
 
 
 def filter_values(params):
-    values = {key: params.get(key, "").strip() for key in FILTER_KEYS}
+    values = {key: (parameter_values(params, key) or [""])[-1] for key in FILTER_KEYS}
     values["segmento"] = normalize_segment(values["segmento"])
     region = values["regiao"]
     if region.isascii() and region.isdecimal() and len(region) <= 19:
         values["regiao"] = str(int(region))
     return values
+
+
+def parameter_values(params, key):
+    raw = params.getlist(key) if hasattr(params, "getlist") else params.get(key, [])
+    if not isinstance(raw, (list, tuple)):
+        raw = [raw]
+    return [
+        str(value).strip() for value in raw if value is not None and str(value).strip()
+    ]
+
+
+def filter_selections(params):
+    selected = {}
+    for key in FILTER_KEYS:
+        values = parameter_values(params, key)
+        if key == "segmento":
+            values = [normalize_segment(value) for value in values]
+        elif key == "regiao":
+            values = [
+                (
+                    str(int(value))
+                    if value.isascii() and value.isdecimal() and len(value) <= 19
+                    else value
+                )
+                for value in values
+            ]
+        elif key == "fornecedor":
+            values = [complete_tax_id(value) or value for value in values]
+        selected[key] = list(dict.fromkeys(values))
+    return selected
+
+
+def parameter_query(params, keys):
+    return urlencode(
+        [(key, value) for key in keys for value in parameter_values(params, key)]
+    )
 
 
 def complete_tax_id(value):
@@ -36,33 +73,34 @@ def complete_tax_id(value):
 
 
 def apply_episode_filters(episodes, params, include_search=True):
-    values = filter_values(params)
-    segment = values["segmento"]
-    if segment:
-        if segment not in SEGMENTS:
-            return episodes.none()
-        episodes = episodes.filter(vehicle__segment=segment)
-    region = values["regiao"]
-    if region:
-        if (
-            not region.isascii()
-            or not region.isdecimal()
-            or len(region) > 19
-            or int(region) > 2**63 - 1
-        ):
-            return episodes.none()
-        episodes = episodes.filter(region_id=int(region))
+    values = filter_selections(params)
+    if values["segmento"]:
+        episodes = episodes.filter(vehicle__segment__in=values["segmento"])
+    if values["regiao"]:
+        regions = [
+            int(value)
+            for value in values["regiao"]
+            if value.isascii()
+            and value.isdecimal()
+            and len(value) <= 19
+            and int(value) <= 2**63 - 1
+        ]
+        episodes = episodes.filter(region_id__in=regions)
     if values["tecnico"]:
-        episodes = episodes.filter(technician_name=values["tecnico"])
-    supplier = values["fornecedor"]
-    if supplier:
-        tax_id = complete_tax_id(supplier)
-        if tax_id:
-            episodes = episodes.filter(supplier__tax_id=tax_id)
-        else:
+        episodes = episodes.filter(technician_name__in=values["tecnico"])
+    if values["fornecedor"]:
+        taxes = [
+            tax for value in values["fornecedor"] if (tax := complete_tax_id(value))
+        ]
+        queries = [
+            search_text(value)
+            for value in values["fornecedor"]
+            if not complete_tax_id(value)
+        ]
+        matches = []
+        if queries:
             # Portable accent-insensitive matching, scoped to authorized episodes.
             # Completed CNPJ selections use the indexed equality path above.
-            query = search_text(supplier)
             names = (
                 episodes.order_by()
                 .exclude(supplier=None)
@@ -74,9 +112,14 @@ def apply_episode_filters(episodes, params, include_search=True):
             matches = [
                 pk
                 for pk, name, tax in names.iterator()
-                if query in search_text(name) or query in search_text(tax)
+                if any(
+                    query in search_text(name) or query in search_text(tax)
+                    for query in queries
+                )
             ]
-            episodes = episodes.filter(supplier_id__in=matches)
+        episodes = episodes.filter(
+            Q(supplier__tax_id__in=taxes) | Q(supplier_id__in=matches)
+        )
     query = params.get("q", "").strip() if include_search else ""
     if query:
         episodes = episodes.filter(
@@ -148,6 +191,7 @@ def build_filter_data(authorized_episodes, selected):
 
 
 def compatible_options(data, selected, field):
+    selected = filter_selections(selected)
     parents = {
         "regiao": ("segmento",),
         "tecnico": ("regiao", "segmento"),
@@ -157,7 +201,7 @@ def compatible_options(data, selected, field):
     allowed = set()
     for row in data["links"]:
         if all(
-            not selected[parent] or selected[parent] == row[FILTER_KEYS.index(parent)]
+            not selected[parent] or row[FILTER_KEYS.index(parent)] in selected[parent]
             for parent in parents[field]
         ):
             allowed.add(row[FILTER_KEYS.index(field)])
@@ -165,34 +209,45 @@ def compatible_options(data, selected, field):
 
 
 def operation_filter_context(authorized_episodes, params):
-    selected = filter_values(params)
+    selected = filter_selections(params)
+    legacy = filter_values(params)
     data = build_filter_data(authorized_episodes, selected)
     options = {key: compatible_options(data, selected, key) for key in FILTER_KEYS}
+    unavailable = {
+        key: [
+            value
+            for value in selected[key]
+            if value not in {item["value"] for item in options[key]}
+        ]
+        for key in FILTER_KEYS
+    }
+    labels = {"regiao": "Região", "tecnico": "Técnico", "segmento": "Segmento"}
+    rendered_options = {
+        key: options[key]
+        + [
+            {
+                "value": value,
+                "text": value if key == "fornecedor" else labels[key] + " indisponível",
+            }
+            for value in unavailable[key]
+        ]
+        for key in FILTER_KEYS
+    }
     return {
         "filter_data": data,
         "regions": options["regiao"],
         "technicians": [item["value"] for item in options["tecnico"]],
         "segments": options["segmento"],
-        "selected_region": selected["regiao"],
-        "selected_technician": selected["tecnico"],
-        "supplier_q": selected["fornecedor"],
-        "selected_segment": selected["segmento"],
-        "region_unavailable": bool(
-            selected["regiao"]
-            and not any(
-                item["value"] == selected["regiao"] for item in options["regiao"]
-            )
-        ),
-        "technician_unavailable": bool(
-            selected["tecnico"]
-            and not any(
-                item["value"] == selected["tecnico"] for item in options["tecnico"]
-            )
-        ),
-        "segment_unavailable": bool(
-            selected["segmento"]
-            and not any(
-                item["value"] == selected["segmento"] for item in options["segmento"]
-            )
+        "selected_filters": selected,
+        "operation_options": rendered_options,
+        "selected_region": legacy["regiao"],
+        "selected_technician": legacy["tecnico"],
+        "supplier_q": legacy["fornecedor"],
+        "selected_segment": legacy["segmento"],
+        "region_unavailable": bool(unavailable["regiao"]),
+        "technician_unavailable": bool(unavailable["tecnico"]),
+        "segment_unavailable": bool(unavailable["segmento"]),
+        "board_region_query": parameter_query(
+            {"regiao": selected["regiao"]}, ["regiao"]
         ),
     }
