@@ -1,5 +1,6 @@
 from datetime import timedelta
 from io import BytesIO
+from unittest.mock import patch
 
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
@@ -75,6 +76,52 @@ class VehicleDetailsTests(TestCase):
         response = self.client.get(reverse("vehicles:list"), params)
         self.assertEqual(response.status_code, 200)
         return response
+
+    def test_dashboard_omits_removed_stage_charts_without_altering_legacy_data(self):
+        job = self.upload([self.item("GFA1A11", kind="GF")], segment="GF")
+        self.confirm(job)
+        Episode.objects.update(
+            bi_primary_stage="PRIMÁRIA LEGADA", bi_secondary_stage="SECUNDÁRIA LEGADA"
+        )
+        before = list(Episode.objects.values())
+        with patch.object(
+            job.stored_file.storage,
+            "open",
+            side_effect=AssertionError("O painel não deve reabrir a planilha"),
+        ) as opened:
+            response = self.client.get(reverse("dashboard"))
+        self.assertEqual(response.status_code, 200)
+        opened.assert_not_called()
+        self.assertContains(response, "Criticidade da carteira")
+        self.assertNotContains(response, "data-secondary-stage-group")
+        self.assertNotContains(response, "dashboard-secondary-stages.css")
+        self.assertEqual(list(Episode.objects.values()), before)
+
+    def test_legacy_stage_values_survive_new_import_and_vehicle_metadata_recovery(self):
+        self.confirm(self.upload([self.item()]))
+        Episode.objects.update(
+            bi_primary_stage="PRIMÁRIA LEGADA", bi_secondary_stage="SECUNDÁRIA LEGADA"
+        )
+        self.confirm(
+            self.upload([self.item(model="FIAT ARGO DRIVE 1.0", code=26, tow="N")])
+        )
+        episode = Episode.objects.get()
+        self.assertEqual(
+            (episode.bi_primary_stage, episode.bi_secondary_stage),
+            ("PRIMÁRIA LEGADA", "SECUNDÁRIA LEGADA"),
+        )
+        Episode.objects.update(bi_vehicle_status="", bi_tow=None)
+        Vehicle.objects.update(model="")
+        self.assertEqual(refresh_saved_bases()["vehicle_details"], 1)
+        episode.refresh_from_db()
+        episode.vehicle.refresh_from_db()
+        self.assertEqual(episode.bi_vehicle_status, "26")
+        self.assertFalse(episode.bi_tow)
+        self.assertEqual(episode.vehicle.model, "FIAT ARGO DRIVE 1.0")
+        self.assertEqual(
+            (episode.bi_primary_stage, episode.bi_secondary_stage),
+            ("PRIMÁRIA LEGADA", "SECUNDÁRIA LEGADA"),
+        )
 
     def test_five_vehicle_codes_and_only_yes_tow_markers_are_imported(self):
         codes = [24, 26.0, "34", "36.0", "87 - oficina"]

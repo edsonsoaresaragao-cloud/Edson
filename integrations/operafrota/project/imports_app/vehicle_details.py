@@ -1,4 +1,4 @@
-"""Optional vehicle details and secondary stage from confirmed source workbooks."""
+"""Optional vehicle details from confirmed source workbooks."""
 
 import re
 from datetime import date, datetime
@@ -19,7 +19,6 @@ HEADERS = {
         "situacao",
     ),
     "tow": ("tevereboque",),
-    "secondary_stage": ("etapasecundaria",),
     "odometer": ("odometro", "quilometragem", "km"),
     "age_days": ("idadedias", "idadeemdias"),
     "deactivated": ("desativado",),
@@ -31,7 +30,6 @@ HEADERS = {
 IMPORTED_DETAIL_FIELDS = (
     "bi_vehicle_status",
     "bi_tow",
-    "bi_secondary_stage",
     "bi_odometer",
     "bi_age_days",
     "bi_deactivated",
@@ -131,9 +129,6 @@ def read_vehicle_details(row, columns):
         "model": " ".join(str(value("model") or "").split())[:180],
         "bi_vehicle_status": situation_code(value("status")),
         "bi_tow": tow_flag(value("tow")),
-        "bi_secondary_stage": " ".join(str(value("secondary_stage") or "").split())[
-            :180
-        ],
         "bi_odometer": nonnegative_integer(value("odometer")),
         "bi_age_days": nonnegative_integer(value("age_days")),
         "bi_deactivated": deactivated_text(value("deactivated")),

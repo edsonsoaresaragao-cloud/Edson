@@ -36,7 +36,6 @@
       {% include 'dashboards/stat_card.html' with label='Prazo vencido' value=overdue icon='clock' hint='' tone='is-alert' %}
     </div>
     <div class="insight-grid">
-      <div class="insight-primary">
       <section class="card card-body" aria-labelledby="risk-title">
         <div class="section-heading">{% include 'corporate_access/components/icon.html' with name='activity' %}<h2 id="risk-title">Criticidade da carteira</h2></div>
         <p class="section-description">Distribuição por tempo parado no BI, conforme os filtros selecionados.</p>
@@ -48,8 +47,6 @@
         </div>
         <div class="distribution" data-distribution aria-hidden="true"><span class="text-success" data-count="{{ baixa|unlocalize }}"></span><span class="text-warning" data-count="{{ media|unlocalize }}"></span><span class="text-orange" data-count="{{ alta|unlocalize }}"></span><span class="text-danger" data-count="{{ grave|unlocalize }}"></span></div>
       </section>
-      {% include 'dashboards/_secondary_stages.html' %}
-      </div>
       <section class="card card-body" aria-labelledby="visits-title">
         <div class="section-heading">{% include 'corporate_access/components/icon.html' with name='map' %}<h2 id="visits-title">Visitas à rede</h2></div>
         <p class="section-description">Cobertura dos fornecedores da carteira nos últimos {{ visit_days }} dias.</p>
@@ -90,4 +87,4 @@
 {% endblock %}
 {% block scripts %}<script src="{% static 'vendor/tom-select/tom-select.complete.min.js' %}"></script><script src="{% static 'js/operation-filters.js' %}"></script><script defer src="{% static 'js/dashboard-filters.js' %}"></script>{% endblock %}
 
-{% block extra_styles %}<link rel="stylesheet" href="{% static 'vendor/tom-select/tom-select.min.css' %}"><link rel="stylesheet" href="{% static 'css/operation-filters.css' %}"><link rel="stylesheet" href="{% static 'css/dashboard-secondary-stages.css' %}">{% endblock %}
+{% block extra_styles %}<link rel="stylesheet" href="{% static 'vendor/tom-select/tom-select.min.css' %}"><link rel="stylesheet" href="{% static 'css/operation-filters.css' %}">{% endblock %}
