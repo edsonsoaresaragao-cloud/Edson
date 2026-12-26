@@ -40,12 +40,12 @@ class GFStageDiagnosticsTests(TestCase):
                 headings=["Etapa Secundária"],
             )
         )
-        Episode.objects.update(bi_primary_stage="")
+        Episode.objects.update(bi_secondary_stage="")
         before = list(Episode.objects.order_by("pk").values())
         report = diagnostics.diagnose()
         self.assertTrue(report["leitor_gf_ligado_ao_painel"])
         self.assertEqual(
-            report["ultima_importacao_gf"]["coluna_usada_pelo_importador"], 4
+            report["ultima_importacao_gf"]["coluna_usada_pelo_importador"], 9
         )
         self.assertEqual(
             report["cruzamento_do_painel"]["GF"]["ss_com_etapa_preenchida_na_fonte"], 1
@@ -66,15 +66,14 @@ class GFStageDiagnosticsTests(TestCase):
                     self.row("GFA1A11", "SS-GF") + ["PEÇAS", None],
                 ],
                 segment="GF",
-                headings=["Etapa Primária", "Etapa Primária"],
+                headings=["Etapa Secundária", "Etapa Secundária"],
             )
         )
         source = diagnostics.diagnose()["ultima_importacao_gf"]
         self.assertEqual(source["coluna_usada_pelo_importador"], 10)
         self.assertEqual(
-            source["colunas_etapa_primaria"],
+            source["colunas_etapa_secundaria"],
             [
-                {"posicao": 4, "valores_preenchidos": 1},
                 {"posicao": 9, "valores_preenchidos": 1},
                 {"posicao": 10, "valores_preenchidos": 0},
             ],

@@ -1,7 +1,7 @@
 {% load l10n %}
 {% for group in secondary_stage_groups %}
 <section class="card card-body secondary-stage-card" aria-labelledby="secondary-stage-{{ group.key }}" data-secondary-stage-group="{{ group.key }}">
-  <div class="secondary-stage-heading"><h2 id="secondary-stage-{{ group.key }}">{{ group.stage_label }} · {{ group.title }}</h2><span>{{ group.total }} placa{{ group.total|pluralize }} no grupo</span></div>
+  <div class="secondary-stage-heading"><h2 id="secondary-stage-{{ group.key }}">Etapa secundária · {{ group.title }}</h2><span>{{ group.total }} placa{{ group.total|pluralize }} no grupo</span></div>
   <p class="section-description">Placas por etapa da planilha, conforme os filtros selecionados.</p>
   <ul class="secondary-stage-list" role="list">
     {% for stage in group.stages %}<li data-secondary-stage-row>

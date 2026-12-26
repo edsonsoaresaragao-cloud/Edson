@@ -1,4 +1,4 @@
-"""Read primary stages directly from the latest confirmed GF source files."""
+"""Read secondary stages directly from the latest confirmed GF source files."""
 
 from xml.etree.ElementTree import ParseError
 from zipfile import BadZipFile
@@ -11,7 +11,7 @@ from .recovery import read_confirmed_job
 
 
 def _source_stages(job):
-    key = f"operafrota:gf-primary-stages:v1:{job.pk}:{job.confirmed_at.isoformat()}"
+    key = f"operafrota:gf-stages:v2:{job.pk}:{job.confirmed_at.isoformat()}"
     result = cache.get(key)
     if result is not None:
         return result
@@ -23,7 +23,7 @@ def _source_stages(job):
         "segments": data["segments"],
         "stages": {
             (segment, plate, order): (
-                details["bi_primary_stage"],
+                details["bi_secondary_stage"],
                 data["rows"][segment][plate, order][1],
             )
             for segment in data["segments"]
@@ -34,8 +34,8 @@ def _source_stages(job):
     return result
 
 
-def confirmed_gf_primary_stages(segments):
-    """Return imported primary stage/CNPJ pairs for authorized plate/SS rows."""
+def confirmed_gf_secondary_stages(segments):
+    """Return stage/CNPJ pairs for matching to authorized plate/SS/provider rows."""
     remaining = set(segments) & {"GF", "MEOO"}
     result = {}
     if not remaining:
