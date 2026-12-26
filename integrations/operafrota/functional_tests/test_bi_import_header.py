@@ -41,7 +41,7 @@ class BIImportHeaderTests(TestCase):
         self.job(timezone.now(), state=ImportJob.State.PREVIEW)
         response = self.monitoring()
         self.assertIsNone(response.context["last_bi_import_at"])
-        self.assertContains(response, "Base BI: nenhuma importação confirmada")
+        self.assertContains(response, "Nenhuma importação confirmada")
 
     def test_latest_confirmation_from_gf_or_rac_wins_over_newer_nonconfirmed_jobs(self):
         past = timezone.now() - timedelta(hours=2)
