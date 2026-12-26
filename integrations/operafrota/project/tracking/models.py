@@ -75,7 +75,7 @@ class Episode(SoftDelete):
     bi_present = models.BooleanField(default=True, db_index=True)
     bi_vehicle_status = models.CharField(max_length=3, blank=True)
     bi_tow = models.BooleanField(null=True, blank=True)
-    # Kept for applied migrations and existing data after reverting PR #43.
+    # Historical stage columns remain for migration and data compatibility.
     bi_primary_stage = models.CharField(max_length=180, blank=True)
     bi_secondary_stage = models.CharField(max_length=180, blank=True)
     bi_odometer = models.PositiveIntegerField(null=True, blank=True)
