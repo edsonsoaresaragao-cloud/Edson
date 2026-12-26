@@ -37,6 +37,9 @@ case "${1:-help}" in
   email-check)
     compose exec -T operafrota python -m django operafrota_mailcheck
     ;;
+  gf-stages-check)
+    compose exec -T operafrota python - < scripts/diagnose-operafrota-gf-stages.py
+    ;;
   confirmations)
     compose exec -T operafrota python - < scripts/send-operafrota-confirmations.py
     ;;
@@ -44,6 +47,6 @@ case "${1:-help}" in
     compose ps operafrota
     ;;
   *)
-    printf '%s\n' 'Uso: bash scripts/operafrota.sh prepare --database BANCO.sqlite3 | prepare --new-database | start | owner | email | email-check | confirmations | status'
+    printf '%s\n' 'Uso: bash scripts/operafrota.sh prepare --database BANCO.sqlite3 | prepare --new-database | start | owner | email | email-check | gf-stages-check | confirmations | status'
     ;;
 esac
