@@ -1,0 +1,45 @@
+.evolution-page { --evolution-added: #006a39; --evolution-removed: #865500; }
+[data-theme="dark"] .evolution-page { --evolution-added: #90e5b8; --evolution-removed: #ffd078; }
+.evolution-periods { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px; padding-bottom: 18px; margin-bottom: 18px; border-bottom: 1px solid var(--line); }
+.evolution-periods small { display: block; margin-top: 7px; font-size: 11px; color: var(--muted); }
+.evolution-periods .errorlist { padding-left: 18px; margin-top: 8px; color: var(--danger); }
+.evolution-section-heading { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin: 28px 0 16px; }
+.evolution-section-heading h2 { margin: 0 0 6px; font-size: 21px; }
+.evolution-section-heading p, .evolution-chart-panel > p, .evolution-month-summary p { color: var(--muted); font-size: 12px; margin: 0; }
+.evolution-status { color: var(--muted); background: var(--surface-soft); border: 1px solid var(--line); border-radius: 7px; padding: 9px 12px; font-size: 11px; }
+.evolution-summary { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 14px; margin-bottom: 18px; }
+.evolution-summary .stat-card > small { color: var(--muted); font-size: 11px; }
+.evolution-added { color: var(--evolution-added) !important; }
+.evolution-removed { color: var(--evolution-removed) !important; }
+.evolution-chart-panel { padding: 20px; margin-bottom: 18px; }
+.evolution-chart-panel h3, .evolution-month-summary h3 { font-size: 16px; margin: 0 0 7px; }
+.evolution-chart { position: relative; min-height: 240px; height: 260px; margin-top: 15px; }
+.evolution-table-panel { overflow: hidden; }
+.evolution-week-table { min-width: 1160px; }
+.evolution-page .table > :not(caption) > * > * { text-align: center; font-variant-numeric: tabular-nums; padding: 13px 11px; }
+.evolution-week-table tbody th, .evolution-week-table thead th:first-child, .evolution-week-table tfoot th { text-align: left !important; min-width: 200px; max-width: 250px; white-space: normal; }
+.evolution-page .table small { display: block; font-size: 10px; color: var(--muted); font-weight: 400; line-height: 1.5; margin-top: 3px; }
+.evolution-page .table tbody th { background: transparent; font-weight: 600; font-size: 12px; letter-spacing: normal; }
+.evolution-page .table tbody th a { overflow-wrap: anywhere; }
+.evolution-page .table tfoot th, .evolution-page .table tfoot td { background: var(--surface-soft); border-top: 2px solid var(--line); }
+.evolution-movement { display: flex; flex-direction: column; gap: 5px; white-space: nowrap; }
+.evolution-movement > span { font-size: 13px; font-weight: 700; }
+.evolution-movement small { display: inline !important; color: inherit !important; font-size: 10px; }
+.evolution-total { font-size: 15px; font-weight: 750; }
+.evolution-unavailable { color: var(--muted); }
+.evolution-month-summary { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 18px; margin-bottom: 18px; }
+.evolution-month-summary > article { padding: 20px; }
+.evolution-month-summary dl { display: flex; gap: 35px; margin: 20px 0 0; }
+.evolution-month-summary dt { color: var(--muted); font-size: 12px; font-weight: 400; }
+.evolution-month-summary dd { font-size: 29px; font-weight: 750; margin: 3px 0 0; }
+.evolution-month-table { min-width: 690px; }
+.evolution-month-table th:nth-child(4), .evolution-month-table td:nth-child(4) { border-left: 1px solid var(--line); }
+.evolution-notes { margin: 24px 0; color: var(--muted); font-size: 11px; line-height: 1.7; }
+@media(max-width: 600px) {
+  .evolution-periods, .evolution-month-summary { grid-template-columns: minmax(0,1fr); }
+  .evolution-summary { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
+  .evolution-summary > article:last-child { grid-column: 1 / -1; }
+  .evolution-chart-panel, .evolution-month-summary > article { padding: 16px; }
+  .evolution-section-heading h2 { font-size: 19px; }
+  .evolution-chart { height: 230px; }
+}
