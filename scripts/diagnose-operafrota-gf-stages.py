@@ -17,10 +17,11 @@ def diagnose():
 
     dashboard = importlib.import_module("dashboards.secondary_stages")
     report = {
-        "leitor_gf_ligado_ao_painel": hasattr(dashboard, "confirmed_gf_primary_stages"),
+        "leitor_gf_ligado_ao_painel": hasattr(
+            dashboard, "confirmed_gf_secondary_stages"
+        ),
         "somente_leitura": True,
         "escopo": "Base atual completa, sem filtros de carteira",
-        "etapa_da_planilha": "Etapa Primária",
     }
     current = list(
         Episode.objects.filter(
@@ -33,7 +34,7 @@ def diagnose():
             "vehicle__plate",
             "service_order",
             "supplier__tax_id",
-            "bi_primary_stage",
+            "bi_secondary_stage",
         )
     )
     report["acompanhamentos"] = {
@@ -69,7 +70,7 @@ def diagnose():
             )
             try:
                 source["obrigatorias_ausentes"] = missing
-                selected = detail_columns(index).get("primary_stage")
+                selected = detail_columns(index).get("secondary_stage")
                 source["coluna_usada_pelo_importador"] = (
                     selected + 1 if selected is not None else None
                 )
@@ -86,7 +87,7 @@ def diagnose():
                     position
                     for position, name in enumerate(headers)
                     if re.sub(r"[^a-z0-9]", "", search_text(str(name or "")))
-                    == "etapaprimaria"
+                    == "etapasecundaria"
                 ]
                 counts = Counter()
                 for row in sheet.iter_rows(min_row=(header or 0) + 1, values_only=True):
@@ -97,7 +98,7 @@ def diagnose():
                             and str(row[position]).strip()
                         ):
                             counts[position] += 1
-                source["colunas_etapa_primaria"] = [
+                source["colunas_etapa_secundaria"] = [
                     {"posicao": position + 1, "valores_preenchidos": counts[position]}
                     for position in positions
                 ]
@@ -120,7 +121,7 @@ def diagnose():
                     }
                 }
             ):
-                values = reader.confirmed_gf_primary_stages({"GF", "MEOO"})
+                values = reader.confirmed_gf_secondary_stages({"GF", "MEOO"})
             matches = {}
             for segment in ("GF", "MEOO"):
                 pair = tax = populated = normalized_tax = 0

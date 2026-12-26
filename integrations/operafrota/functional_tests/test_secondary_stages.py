@@ -103,7 +103,7 @@ class SecondaryStageImportTests(TestCase):
         )
         self.confirm(job)
         episodes = list(Episode.objects.order_by("pk"))
-        Episode.objects.update(bi_primary_stage="", bi_secondary_stage="")
+        Episode.objects.update(bi_secondary_stage="")
         Episode.objects.filter(pk=episodes[1].pk).update(bi_present=False)
         Episode.objects.filter(pk=episodes[2].pk).update(
             bi_last_sync=job.confirmed_at + timedelta(seconds=1)
@@ -112,69 +112,6 @@ class SecondaryStageImportTests(TestCase):
         for index, episode in enumerate(episodes):
             episode.refresh_from_db()
             self.assertEqual(episode.bi_secondary_stage, "PEÇAS" if index == 0 else "")
-            self.assertEqual(
-                episode.bi_primary_stage, "EM SERVICO" if index == 0 else ""
-            )
-
-
-class PrimaryStageImportTests(TestCase):
-    row = imports.MonitoringImportSyncTests.row
-    upload = details.VehicleDetailsTests.upload
-    confirm = imports.MonitoringImportSyncTests.confirm
-
-    def setUp(self):
-        imports.MonitoringImportSyncTests.setUp(self)
-
-    def test_gf_and_subscription_primary_stages_are_saved_only_on_confirmation(self):
-        gf = self.row("GFA1A11", "SS-GF")
-        subscription = self.row("ASG1A11", "SS-AS", kind="ASSINATURA")
-        gf[3], subscription[3] = "  EM  \n SERVIÇO ", "RECEBIMENTO"
-        job = self.upload([gf, subscription], segment="GF", optional=False)
-        self.assertFalse(Episode.objects.exists())
-        self.confirm(job)
-        self.assertEqual(
-            dict(Episode.objects.values_list("service_order", "bi_primary_stage")),
-            {"SS-GF": "EM SERVIÇO", "SS-AS": "RECEBIMENTO"},
-        )
-        self.assertEqual(
-            set(Episode.objects.values_list("bi_secondary_stage", flat=True)), {""}
-        )
-        gf[3] = "PEÇAS"
-        preview = self.upload([gf], segment="GF", optional=False)
-        self.assertEqual(
-            Episode.objects.get(service_order="SS-GF").bi_primary_stage, "EM SERVIÇO"
-        )
-        self.confirm(preview)
-        self.assertEqual(
-            Episode.objects.get(service_order="SS-GF").bi_primary_stage, "PEÇAS"
-        )
-        self.assertEqual(
-            Episode.objects.get(service_order="SS-AS").bi_primary_stage, "RECEBIMENTO"
-        )
-
-    def test_primary_stage_recovery_preserves_manual_followup_and_is_idempotent(self):
-        row = self.row("GFA1A11", "SS-GF")
-        row[3] = "RECEBIMENTO"
-        self.confirm(self.upload([row], segment="GF", optional=False))
-        episode = Episode.objects.get()
-        manual = Stage.objects.create(name="Etapa manual GF")
-        status = Status.objects.create(name="Status manual GF", stage=manual)
-        register_update(
-            episode=episode, user=self.admin, comment="Contato GF preservado"
-        )
-        Episode.objects.filter(pk=episode.pk).update(
-            stage=manual, status=status, assigned_to=self.admin, bi_primary_stage=""
-        )
-        before = Episode.objects.values().get(pk=episode.pk)
-        self.assertEqual(refresh_saved_bases()["vehicle_details"], 1)
-        after = Episode.objects.values().get(pk=episode.pk)
-        self.assertEqual(after.pop("bi_primary_stage"), "RECEBIMENTO")
-        before.pop("bi_primary_stage")
-        self.assertEqual(after, before)
-        self.assertTrue(
-            episode.updates.filter(comment="Contato GF preservado").exists()
-        )
-        self.assertEqual(refresh_saved_bases()["vehicle_details"], 0)
 
 
 class SecondaryStageDashboardTests(TestCase):
@@ -185,13 +122,13 @@ class SecondaryStageDashboardTests(TestCase):
         fixtures.TechnicianFilterTests.setUp(self)
         Episode.objects.update(bi_present=False)
         Episode.objects.filter(pk=self.a1.pk).update(
-            bi_present=True, bi_primary_stage="PEÇAS", bi_secondary_stage="OUTRA GF"
+            bi_present=True, bi_secondary_stage="PEÇAS"
         )
         Episode.objects.filter(pk=self.a2.pk).update(
             bi_present=True, bi_secondary_stage="RECEBIMENTO", segment_detail="ZARP"
         )
         self.subscription = self.episode("ASG1A11", self.supplier_a, segment="MEOO")
-        self.subscription.bi_primary_stage = "PEÇAS"
+        self.subscription.bi_secondary_stage = "PEÇAS"
         self.subscription.save()
 
     def dashboard(self, **values):
@@ -232,13 +169,13 @@ class SecondaryStageDashboardTests(TestCase):
         duplicate = Episode.objects.get(pk=self.a1.pk)
         duplicate.pk = None
         duplicate.service_order = "SEGUNDA-SS"
-        duplicate.bi_primary_stage = "  pecas  "
+        duplicate.bi_secondary_stage = "  pecas  "
         duplicate.save()
         group = self.groups(self.dashboard())["gf"]
         self.assertEqual(group["total"], 2)
         self.assertEqual(group["stages"][0]["count"], 2)
         self.assertFalse(group["overlap"])
-        duplicate.bi_primary_stage = "EM SERVIÇO"
+        duplicate.bi_secondary_stage = "EM SERVIÇO"
         duplicate.save()
         response = self.dashboard()
         group = self.groups(response)["gf"]
@@ -264,7 +201,7 @@ class SecondaryStageDashboardTests(TestCase):
 
     def test_private_supplier_secondary_stage_does_not_expand_the_portfolio(self):
         Episode.objects.filter(pk=self.b.pk).update(
-            bi_present=True, bi_primary_stage="ETAPA PRIVADA"
+            bi_present=True, bi_secondary_stage="ETAPA PRIVADA"
         )
         self.client.force_login(self.owner)
         response = self.dashboard()
@@ -283,15 +220,15 @@ class SecondaryStageDashboardTests(TestCase):
             response, "Sem placas deste grupo nos filtros selecionados.", count=2
         )
 
-    def test_missing_primary_stage_is_explicit_and_imported_labels_are_escaped(self):
-        Episode.objects.filter(pk=self.a1.pk).update(bi_primary_stage="  ")
-        Episode.objects.filter(pk=self.subscription.pk).update(bi_primary_stage="")
+    def test_missing_secondary_stage_is_explicit_and_imported_labels_are_escaped(self):
+        Episode.objects.filter(pk=self.a1.pk).update(bi_secondary_stage="  ")
+        Episode.objects.filter(pk=self.subscription.pk).update(bi_secondary_stage="")
         self.assertEqual(
             self.groups(self.dashboard())["gf"]["stages"],
             [{"label": "Não informada", "count": 2}],
         )
         Episode.objects.filter(pk=self.a1.pk).update(
-            bi_primary_stage='<img src=x onerror="alert(1)">'
+            bi_secondary_stage='<img src=x onerror="alert(1)">'
         )
         response = self.dashboard()
         self.assertNotContains(response, '<img src=x onerror="alert(1)">')

@@ -1,25 +1,13 @@
-"""Distinct current plates by RAC secondary stage and GF primary stage."""
+"""Distinct current plates per imported secondary stage in each source group."""
 
 from vehicles.filtering import search_text
-from imports_app.secondary_stages import confirmed_gf_primary_stages
+from imports_app.secondary_stages import confirmed_gf_secondary_stages
 
 
 def secondary_stage_groups(episodes):
     groups = {
-        "rac": {
-            "key": "rac",
-            "title": "RAC + ZARP",
-            "stage_label": "Etapa secundária",
-            "plates": set(),
-            "stages": {},
-        },
-        "gf": {
-            "key": "gf",
-            "title": "GF + ASSINATURA",
-            "stage_label": "Etapa primária",
-            "plates": set(),
-            "stages": {},
-        },
+        "rac": {"key": "rac", "title": "RAC + ZARP", "plates": set(), "stages": {}},
+        "gf": {"key": "gf", "title": "GF + ASSINATURA", "plates": set(), "stages": {}},
     }
     rows = list(
         episodes.order_by()
@@ -29,17 +17,14 @@ def secondary_stage_groups(episodes):
             "service_order",
             "vehicle__segment",
             "bi_secondary_stage",
-            "bi_primary_stage",
             "supplier__tax_id",
         )
         .distinct()
         .iterator()
     )
-    source_stages = confirmed_gf_primary_stages({row[3] for row in rows})
-    for vehicle, plate, order, segment, secondary_stage, primary_stage, tax in rows:
-        raw_stage = secondary_stage
+    source_stages = confirmed_gf_secondary_stages({row[3] for row in rows})
+    for vehicle, plate, order, segment, raw_stage, tax in rows:
         if segment in {"GF", "MEOO"}:
-            raw_stage = primary_stage
             source = source_stages.get((segment, plate, order))
             if source is not None and source[1] == (tax or ""):
                 raw_stage = source[0]
@@ -74,7 +59,6 @@ def secondary_stage_groups(episodes):
             {
                 "key": group["key"],
                 "title": group["title"],
-                "stage_label": group["stage_label"],
                 "total": total,
                 "stages": stages,
                 "overlap": sum(stage["count"] for stage in stages) > total,
