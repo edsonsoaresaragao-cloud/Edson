@@ -1,0 +1,3 @@
+{% if movement.added != None %}
+<div class="evolution-movement"><span class="evolution-added">+{{ movement.added }} <small>incluídos</small></span><span class="evolution-removed">−{{ movement.removed }} <small>entregues</small></span></div>
+{% else %}<span class="evolution-unavailable" title="{{ movement.reason|default:'Sem comparação disponível' }}"><span aria-hidden="true">—</span><span class="visually-hidden">{{ movement.reason|default:'Sem comparação disponível' }}</span></span>{% endif %}

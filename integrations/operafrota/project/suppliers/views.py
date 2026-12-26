@@ -4,20 +4,60 @@ from django.db.models import Max
 from django.shortcuts import render, get_object_or_404, redirect
 from django.contrib import messages
 from vehicles.models import Supplier
-from vehicles.technicians import supplier_technician_name
+from vehicles.filtering import FILTER_KEYS, operation_filter_context, parameter_query
+from vehicles.technicians import supplier_technician_name, with_technician_names
 from tracking.models import Episode
 from .forms import VisitForm, SupplierOwnerForm
 from accounts.access import visible_episodes, visible_suppliers
 from .board import supplier_board
 from .catalog import catalog_suppliers, search_catalog, supplier_identity
+from .evolution import supplier_evolution
+from .evolution_forms import EvolutionPeriodForm
 
 
 @login_required
 @permission_required("tracking.view_episode", raise_exception=True)
 def board(request):
-    return render(
-        request, "suppliers/board.html", supplier_board(request.user, request.GET)
+    context = supplier_board(request.user, request.GET)
+    context.update(
+        supplier_board_section=True,
+        evolution_query=parameter_query(request.GET, ("regiao",)),
     )
+    return render(request, "suppliers/board.html", context)
+
+
+@login_required
+@permission_required("tracking.view_episode", raise_exception=True)
+def evolution(request):
+    form = EvolutionPeriodForm(request.GET)
+    context = {"period_form": form, "supplier_board_section": True}
+    if form.is_valid():
+        week_start, month_start = form.cleaned_data["semana"], form.cleaned_data["mes"]
+        form.data["semana"] = week_start.isoformat()
+        context.update(
+            supplier_evolution(request.user, request.GET, week_start, month_start)
+        )
+        rows = context.pop("weekly_rows")
+        page = Paginator(rows, 25).get_page(request.GET.get("page"))
+        context.update(
+            weekly_page=page,
+            supplier_count=len(rows),
+            report_query=parameter_query(
+                {
+                    **context["selected_filters"],
+                    "semana": week_start.isoformat(),
+                    "mes": month_start.strftime("%Y-%m"),
+                },
+                (*FILTER_KEYS, "semana", "mes"),
+            ),
+        )
+    else:
+        context.update(
+            operation_filter_context(
+                with_technician_names(visible_episodes(request.user)), request.GET
+            )
+        )
+    return render(request, "suppliers/evolution.html", context)
 
 
 @login_required

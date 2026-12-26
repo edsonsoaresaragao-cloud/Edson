@@ -209,9 +209,15 @@ def compatible_options(data, selected, field):
 
 
 def operation_filter_context(authorized_episodes, params):
+    data = build_filter_data(authorized_episodes, filter_selections(params))
+    return operation_context_from_data(data, params)
+
+
+def operation_context_from_data(data, params):
+    """Render the shared controls for authorized current or historical links."""
     selected = filter_selections(params)
     legacy = filter_values(params)
-    data = build_filter_data(authorized_episodes, selected)
+    data = {**data, "selected": selected}
     options = {key: compatible_options(data, selected, key) for key in FILTER_KEYS}
     unavailable = {
         key: [
