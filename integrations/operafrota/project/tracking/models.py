@@ -75,6 +75,7 @@ class Episode(SoftDelete):
     bi_present = models.BooleanField(default=True, db_index=True)
     bi_vehicle_status = models.CharField(max_length=3, blank=True)
     bi_tow = models.BooleanField(null=True, blank=True)
+    bi_primary_stage = models.CharField(max_length=180, blank=True)
     bi_secondary_stage = models.CharField(max_length=180, blank=True)
     segment_detail = models.CharField(max_length=80, blank=True)
     odometer = models.PositiveIntegerField(null=True, blank=True)
