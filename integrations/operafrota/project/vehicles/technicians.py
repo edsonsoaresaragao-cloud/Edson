@@ -6,6 +6,13 @@ from django.db.models.functions import Coalesce, Concat, NullIf, Trim
 UNASSIGNED_TECHNICIAN = "Sem responsável"
 
 
+def supplier_technician_name(supplier):
+    """Use the current supplier owner, matching monitoring's display priority."""
+    if supplier.owner_id:
+        return supplier.owner.get_full_name().strip() or supplier.owner.get_username()
+    return supplier.owner_source_name.strip() or UNASSIGNED_TECHNICIAN
+
+
 def with_technician_names(episodes):
     full_name = Trim(
         Concat(

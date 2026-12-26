@@ -4,6 +4,7 @@ from django.db.models import Max
 from django.shortcuts import render, get_object_or_404, redirect
 from django.contrib import messages
 from vehicles.models import Supplier
+from vehicles.technicians import supplier_technician_name
 from tracking.models import Episode
 from .forms import VisitForm, SupplierOwnerForm
 from accounts.access import visible_episodes, visible_suppliers
@@ -70,6 +71,7 @@ def detail(request, pk):
             "supplier_title": identity.display_name,
             "supplier_city": identity.city,
             "supplier_district": identity.district,
+            "current_technician_name": supplier_technician_name(s),
             "episodes": episodes,
             "visits": s.visits.all()[:20],
             "nps": s.nps_snapshots.all()[:12],
