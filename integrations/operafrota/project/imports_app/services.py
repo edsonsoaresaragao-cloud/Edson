@@ -271,6 +271,7 @@ def confirm(job, sheet, user):
                 episode.bi_present = True
                 episode.bi_vehicle_status = details["bi_vehicle_status"]
                 episode.bi_tow = details["bi_tow"]
+                episode.bi_secondary_stage = details["bi_secondary_stage"]
                 episode.region = region
                 episode.supplier = supplier
                 episode.stage = stage
