@@ -9,6 +9,7 @@ from vehicles.filtering import apply_episode_filters, operation_filter_context
 from .history import filtered_plate_history
 from .productivity import technician_productivity
 from .nps import nps_context
+from .secondary_stages import secondary_stage_groups
 
 
 @login_required
@@ -49,6 +50,7 @@ def dashboard(request):
         "dashboards/dashboard.html",
         {
             "total": len(current_plates),
+            "secondary_stage_groups": secondary_stage_groups(active),
             **history,
             "overdue": active.filter(expected_at__lt=now)
             .values("vehicle_id")

@@ -1,4 +1,4 @@
-"""Optional model, vehicle situation code and tow flag from BI workbooks."""
+"""Optional vehicle details and secondary stage from confirmed source workbooks."""
 
 import re
 
@@ -17,6 +17,7 @@ HEADERS = {
         "situacao",
     ),
     "tow": ("tevereboque",),
+    "secondary_stage": ("etapasecundaria",),
 }
 
 
@@ -64,4 +65,7 @@ def read_vehicle_details(row, columns):
         "model": " ".join(str(value("model") or "").split())[:180],
         "bi_vehicle_status": situation_code(value("status")),
         "bi_tow": tow_flag(value("tow")),
+        "bi_secondary_stage": " ".join(str(value("secondary_stage") or "").split())[
+            :180
+        ],
     }

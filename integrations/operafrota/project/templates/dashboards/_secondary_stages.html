@@ -1,0 +1,15 @@
+{% load l10n %}
+{% for group in secondary_stage_groups %}
+<section class="card card-body secondary-stage-card" aria-labelledby="secondary-stage-{{ group.key }}" data-secondary-stage-group="{{ group.key }}">
+  <div class="secondary-stage-heading"><h2 id="secondary-stage-{{ group.key }}">Etapa secundária · {{ group.title }}</h2><span>{{ group.total }} placa{{ group.total|pluralize }} no grupo</span></div>
+  <p class="section-description">Placas por etapa da planilha, conforme os filtros selecionados.</p>
+  <ul class="secondary-stage-list" role="list">
+    {% for stage in group.stages %}<li data-secondary-stage-row>
+      <span id="secondary-stage-label-{{ group.key }}-{{ forloop.counter }}" class="secondary-stage-label">{{ stage.label }}</span>
+      <meter min="0" max="{{ group.total|unlocalize }}" value="{{ stage.count|unlocalize }}" aria-labelledby="secondary-stage-label-{{ group.key }}-{{ forloop.counter }}" aria-valuetext="{{ stage.count }} placa{{ stage.count|pluralize }} de {{ group.total }} no grupo">{{ stage.count }}</meter>
+      <strong data-stage-count>{{ stage.count }}<span class="visually-hidden"> placa{{ stage.count|pluralize }}</span></strong>
+    </li>{% empty %}<li class="secondary-stage-empty">Sem placas deste grupo nos filtros selecionados.</li>{% endfor %}
+  </ul>
+  {% if group.overlap %}<p class="secondary-stage-note">Uma placa com SS em etapas diferentes aparece em cada etapa. O total do grupo conta essa placa uma vez.</p>{% endif %}
+</section>
+{% endfor %}

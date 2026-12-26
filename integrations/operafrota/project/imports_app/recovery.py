@@ -130,7 +130,7 @@ def refresh_active_vehicle_details(job, data):
         details = data["vehicle_details"][segment][key]
         fields = [
             name
-            for name in ("bi_vehicle_status", "bi_tow")
+            for name in ("bi_vehicle_status", "bi_tow", "bi_secondary_stage")
             if getattr(episode, name) != details[name]
         ]
         for name in fields:
