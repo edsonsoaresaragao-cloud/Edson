@@ -1,0 +1,5 @@
+.tracking-vehicle-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; margin: 14px 0; padding: 14px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.tracking-vehicle-facts > div { min-width: 0; overflow-wrap: anywhere; }
+.tracking-vehicle-fact-wide { grid-column: 1 / -1; }
+.tracking-vehicle-facts dt { font-weight: 700; }
+.tracking-vehicle-facts dd { margin: 0; font-variant-numeric: tabular-nums; }

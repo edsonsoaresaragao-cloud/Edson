@@ -1,0 +1,10 @@
+{% if rac_vehicle_details %}
+<dl class="tracking-vehicle-facts" aria-label="Dados do veículo" data-rac-vehicle-details>
+  {% for field in rac_vehicle_details %}
+  <div{% if field.wide %} class="tracking-vehicle-fact-wide"{% endif %}>
+    <dt>{{ field.label }}</dt>
+    <dd>{{ field.value }}</dd>
+  </div>
+  {% endfor %}
+</dl>
+{% endif %}

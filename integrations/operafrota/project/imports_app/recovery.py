@@ -14,7 +14,11 @@ from vehicles.models import Region, Supplier
 from .models import ImportJob
 from .services import FIELDS, _actual_segment, _open, _tax, _val
 from vehicles.validators import normalize_plate
-from .vehicle_details import detail_columns, read_vehicle_details
+from .vehicle_details import (
+    IMPORTED_DETAIL_FIELDS,
+    detail_columns,
+    read_vehicle_details,
+)
 
 
 def read_confirmed_job(job):
@@ -130,12 +134,7 @@ def refresh_active_vehicle_details(job, data):
         details = data["vehicle_details"][segment][key]
         fields = [
             name
-            for name in (
-                "bi_vehicle_status",
-                "bi_tow",
-                "bi_primary_stage",
-                "bi_secondary_stage",
-            )
+            for name in IMPORTED_DETAIL_FIELDS
             if getattr(episode, name) != details[name]
         ]
         for name in fields:

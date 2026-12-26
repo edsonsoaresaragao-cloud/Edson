@@ -9,7 +9,11 @@ from vehicles.segments import normalize_segment, segment_label
 from vehicles.branches import activity_column, update_activity_branch
 from vehicles.models import Vehicle, Region, Supplier
 from tracking.models import Episode, Stage, Status, DailySnapshot, DailySnapshotItem
-from .vehicle_details import detail_columns, read_vehicle_details
+from .vehicle_details import (
+    IMPORTED_DETAIL_FIELDS,
+    detail_columns,
+    read_vehicle_details,
+)
 
 FIELDS = {
     "GF": {
@@ -269,10 +273,8 @@ def confirm(job, sheet, user):
                 episode.bi_idle_days = days
                 episode.bi_last_sync = now
                 episode.bi_present = True
-                episode.bi_vehicle_status = details["bi_vehicle_status"]
-                episode.bi_tow = details["bi_tow"]
-                episode.bi_primary_stage = details["bi_primary_stage"]
-                episode.bi_secondary_stage = details["bi_secondary_stage"]
+                for field in IMPORTED_DETAIL_FIELDS:
+                    setattr(episode, field, details[field])
                 episode.region = region
                 episode.supplier = supplier
                 episode.stage = stage

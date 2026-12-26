@@ -1,0 +1,291 @@
+from datetime import timedelta
+
+from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Permission
+from django.test import TestCase
+from django.urls import reverse
+from django.utils import timezone
+
+from corporate_access.models import CorporateIdentity
+from imports_app.recovery import refresh_saved_bases
+from tracking.models import Episode, Stage, Status
+from tracking.services import register_update
+from vehicles.models import Supplier
+from . import test_monitoring_import_sync as imports
+from . import test_vehicle_details as details
+
+HEADINGS = [
+    "Modelo",
+    "Odômetro",
+    "Teve Reboque?",
+    "Idade (Dias)",
+    "Desativado",
+    "Fipe",
+    "Situação Anterior",
+    "Situação Atual",
+    "Grupo RAC",
+    "Situação",
+]
+EMPTY_FIELDS = {
+    "bi_odometer": None,
+    "bi_age_days": None,
+    "bi_deactivated": "",
+    "bi_fipe": "",
+    "bi_previous_situation": "",
+    "bi_current_situation": "",
+}
+
+
+class RACHistoryDetailsTests(TestCase):
+    upload = details.VehicleDetailsTests.upload
+    confirm = imports.MonitoringImportSyncTests.confirm
+
+    def setUp(self):
+        imports.MonitoringImportSyncTests.setUp(self)
+
+    def row(
+        self, plate="RAC1A11", order="SS-RAC", group="RAC", supplier="1", **changes
+    ):
+        values = {
+            "model": "VOLKSWAGEN NIVUS COMFORTLINE TSI 1.0 TURBO",
+            "odometer": 78500,
+            "tow": "S",
+            "age": 1234,
+            "deactivated": "NÃO",
+            "fipe": "R$ 78.500,50",
+            "previous": "24 - DISPONÍVEL",
+            "current": "26 - MANUTENÇÃO",
+        }
+        values.update(changes)
+        base = imports.MonitoringImportSyncTests.row(
+            self, plate, order, kind="RAC", supplier=supplier
+        )
+        return base + [
+            values["model"],
+            values["odometer"],
+            values["tow"],
+            values["age"],
+            values["deactivated"],
+            values["fipe"],
+            values["previous"],
+            values["current"],
+            group,
+            26,
+        ]
+
+    def source(self, rows, **options):
+        job = self.upload(rows, headings=options.pop("headings", HEADINGS), **options)
+        self.confirm(job)
+        return job
+
+    def history(self, order="SS-RAC", **query):
+        episode = Episode.objects.get(service_order=order)
+        response = self.client.get(reverse("tracking:detail", args=[episode.pk]), query)
+        self.assertEqual(response.status_code, 200)
+        return response
+
+    def facts(self, response):
+        return {
+            item["label"]: item["value"]
+            for item in response.context["rac_vehicle_details"]
+        }
+
+    def test_rac_and_zarp_show_all_eight_source_fields_below_idle_time(self):
+        self.source([self.row(), self.row("ZAR1A11", "SS-ZARP", group="ZARP")])
+        for order in ("SS-RAC", "SS-ZARP"):
+            with self.subTest(order=order):
+                response = self.history(order)
+                self.assertEqual(
+                    self.facts(response),
+                    {
+                        "Modelo": "VOLKSWAGEN NIVUS COMFORTLINE TSI 1.0 TURBO",
+                        "Odômetro": "78.500 km",
+                        "Teve reboque?": "Rebocado",
+                        "Idade (Dias)": "1.234",
+                        "Desativado": "Não",
+                        "Fipe": "R$ 78.500,50",
+                        "Situação Anterior": "24 - DISPONÍVEL",
+                        "Situação Atual": "26 - MANUTENÇÃO",
+                    },
+                )
+                html = response.content.decode()
+                self.assertLess(
+                    html.index("Tempo parado"), html.index("data-rac-vehicle-details")
+                )
+                self.assertLess(
+                    html.index("data-rac-vehicle-details"),
+                    html.index("Última sincronização"),
+                )
+                self.assertContains(
+                    response, "VOLKSWAGEN NIVUS COMFORTLINE TSI 1.0 TURBO"
+                )
+                self.assertEqual(response.context["episode"].status.name, "EM SERVICO")
+
+    def test_different_service_orders_keep_their_own_odometer_and_situations(self):
+        self.source(
+            [
+                self.row(order="SS-1", odometer=200, current="26", fipe="001234-5"),
+                self.row(order="SS-2", odometer=350, current="34", fipe="009876-1"),
+            ]
+        )
+        self.assertEqual(self.facts(self.history("SS-1"))["Odômetro"], "200 km")
+        self.assertEqual(self.facts(self.history("SS-2"))["Odômetro"], "350 km")
+        self.assertEqual(self.facts(self.history("SS-1"))["Situação Atual"], "26")
+        self.assertEqual(self.facts(self.history("SS-2"))["Situação Atual"], "34")
+        self.assertEqual(self.facts(self.history("SS-1"))["Fipe"], "001234-5")
+
+    def test_false_flags_and_zero_values_are_not_replaced_by_missing_data(self):
+        self.source([self.row(odometer=0, age=0, tow="N", deactivated=False, fipe=0)])
+        facts = self.facts(self.history())
+        self.assertEqual(facts["Odômetro"], "0 km")
+        self.assertEqual(facts["Idade (Dias)"], "0")
+        self.assertEqual(facts["Desativado"], "Não")
+        self.assertEqual(facts["Teve reboque?"], "Não")
+        self.assertEqual(facts["Fipe"], "0")
+        self.assertNotContains(self.history(), "Rebocado")
+
+    def test_missing_columns_are_explicit_without_inventing_values(self):
+        row = imports.MonitoringImportSyncTests.row(
+            self, "RAC1A11", "SS-RAC", kind="RAC"
+        )
+        self.confirm(self.upload([row], optional=False))
+        self.assertEqual(set(self.facts(self.history()).values()), {"—"})
+        self.assertNotContains(self.history(), "Rebocado")
+
+    def test_preview_keeps_data_and_confirmation_updates_or_clears_source_values(self):
+        self.source([self.row()])
+        preview = self.upload(
+            [self.row(odometer=90000, age=2000, tow="N", current="34")],
+            headings=HEADINGS,
+        )
+        self.assertEqual(self.facts(self.history())["Odômetro"], "78.500 km")
+        self.confirm(preview)
+        self.assertEqual(self.facts(self.history())["Odômetro"], "90.000 km")
+        self.assertEqual(self.facts(self.history())["Situação Atual"], "34")
+        row = imports.MonitoringImportSyncTests.row(
+            self, "RAC1A11", "SS-RAC", kind="RAC"
+        )
+        self.confirm(self.upload([row], optional=False))
+        fields = self.facts(self.history())
+        self.assertEqual(fields["Odômetro"], "—")
+        self.assertEqual(fields["Fipe"], "—")
+        self.assertNotEqual(fields["Modelo"], "—")
+
+    def test_saved_file_recovery_preserves_manual_data_and_history_and_is_idempotent(
+        self,
+    ):
+        self.source([self.row()])
+        episode = Episode.objects.get()
+        stage = Stage.objects.create(name="Etapa manual RAC")
+        status = Status.objects.create(name="Status manual RAC", stage=stage)
+        update = register_update(
+            episode=episode,
+            user=self.admin,
+            comment="Contato RAC preservado",
+            status=status,
+        )
+        Episode.objects.update(**EMPTY_FIELDS, odometer=999)
+        before = Episode.objects.values().get()
+        self.assertEqual(refresh_saved_bases()["vehicle_details"], 1)
+        after = Episode.objects.values().get()
+        self.assertEqual(after["bi_odometer"], 78500)
+        self.assertEqual(after["bi_fipe"], "R$ 78.500,50")
+        for field in EMPTY_FIELDS:
+            before.pop(field)
+            after.pop(field)
+        self.assertEqual(after, before)
+        self.assertTrue(episode.updates.filter(pk=update.pk).exists())
+        response = self.history()
+        self.assertContains(response, "Contato RAC preservado")
+        self.assertEqual(self.facts(response)["Situação Atual"], "26 - MANUTENÇÃO")
+        self.assertEqual(response.context["episode"].status, status)
+        self.assertEqual(refresh_saved_bases()["vehicle_details"], 0)
+
+    def test_recovery_requires_current_presence_and_exact_confirmation_supplier_and_ss(
+        self,
+    ):
+        job = self.source([self.row(f"RAC{i}A00", f"SS-{i}") for i in range(6)])
+        episodes = list(Episode.objects.order_by("pk"))
+        Episode.objects.update(**EMPTY_FIELDS)
+        Episode.objects.filter(pk=episodes[1].pk).update(bi_present=False)
+        Episode.objects.filter(pk=episodes[2].pk).update(
+            bi_last_sync=job.confirmed_at + timedelta(seconds=1)
+        )
+        other = Supplier.objects.create(
+            tax_id="2" * 14, legal_name="Outra oficina", display_name="Outra oficina"
+        )
+        Episode.objects.filter(pk=episodes[3].pk).update(supplier=other)
+        Episode.objects.filter(pk=episodes[4].pk).update(service_order="OUTRA-SS")
+        Episode.objects.filter(pk=episodes[5].pk).update(closed_at=timezone.now())
+        self.assertEqual(refresh_saved_bases()["vehicle_details"], 1)
+        for index, episode in enumerate(episodes):
+            episode.refresh_from_db()
+            self.assertEqual(episode.bi_odometer, 78500 if index == 0 else None)
+
+    def test_private_provider_vehicle_details_remain_outside_the_authorized_portfolio(
+        self,
+    ):
+        self.source(
+            [
+                self.row(),
+                self.row("PRV1A11", "SS-PRIVADA", supplier="2", fipe="FIPE PRIVADA"),
+            ]
+        )
+        owner = get_user_model().objects.create_user(
+            "rac_owner", email="rac.owner.fixture@localiza.com"
+        )
+        CorporateIdentity.objects.create(
+            user=owner, email=owner.email, verified_at=timezone.now()
+        )
+        owner.user_permissions.add(Permission.objects.get(codename="view_episode"))
+        Supplier.objects.filter(tax_id="1" * 14).update(owner=owner)
+        self.client.force_login(owner)
+        self.assertContains(self.history(), "78.500 km")
+        private = Episode.objects.get(service_order="SS-PRIVADA")
+        response = self.client.get(reverse("tracking:detail", args=[private.pk]))
+        self.assertEqual(response.status_code, 404)
+        self.assertNotContains(response, "FIPE PRIVADA", status_code=404)
+
+    def test_imported_text_is_escaped_in_all_displayed_source_fields(self):
+        payload = '<img src=x onerror="alert(1)">'
+        self.source(
+            [self.row(model=payload, fipe=payload, previous=payload, current=payload)]
+        )
+        response = self.history()
+        self.assertNotContains(response, payload)
+        self.assertContains(response, "&lt;img src=x onerror=&quot;", count=4)
+
+    def test_extra_rac_fields_are_not_displayed_for_gf_or_subscription(self):
+        rows = [self.row("GFA1A11", "SS-GF"), self.row("ASG1A11", "SS-AS")]
+        rows[0][7], rows[1][7] = "GF", "ASSINATURA"
+        self.source(rows, segment="GF")
+        for order in ("SS-GF", "SS-AS"):
+            response = self.history(order)
+            self.assertEqual(response.context["rac_vehicle_details"], [])
+            self.assertNotContains(response, "data-rac-vehicle-details")
+
+    def test_header_aliases_and_invalid_numbers_do_not_drop_the_vehicle(self):
+        headings = [
+            "MODELO_DO_VEÍCULO",
+            "ODOMETRO",
+            "TEVE_REBOQUE?",
+            "IDADE_(DIAS)",
+            "DESATIVADO",
+            "FIPE",
+            "SITUAÇÃO_ANTERIOR",
+            "SITUAÇÃO_ATUAL",
+            "Grupo RAC",
+            "Situação",
+        ]
+        self.source(
+            [self.row(odometer="12.345,0", age="0,0", deactivated="S")],
+            headings=headings,
+        )
+        fields = self.facts(self.history())
+        self.assertEqual(fields["Odômetro"], "12.345 km")
+        self.assertEqual(fields["Idade (Dias)"], "0")
+        self.assertEqual(fields["Desativado"], "Sim")
+        self.source([self.row(odometer="-1", age="não informada")])
+        fields = self.facts(self.history())
+        self.assertEqual(fields["Odômetro"], "—")
+        self.assertEqual(fields["Idade (Dias)"], "—")
