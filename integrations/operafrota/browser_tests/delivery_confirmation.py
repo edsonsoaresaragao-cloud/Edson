@@ -1,5 +1,6 @@
 """Browser checks use only synthetic accounts, workbooks and delivery records."""
 
+from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from io import BytesIO
 from pathlib import Path
@@ -9,6 +10,7 @@ from urllib.parse import urlsplit
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.files.base import ContentFile
+from django.db import connections
 from django.contrib.staticfiles.testing import StaticLiveServerTestCase
 from django.urls import reverse
 from django.utils import timezone
@@ -57,6 +59,12 @@ class DeliveryBrowserTests(StaticLiveServerTestCase):
         with patch("django.utils.timezone.now", return_value=moment):
             confirm(job, None, self.user)
 
+    def import_in_worker(self, moment):
+        try:
+            self.import_base(moment)
+        finally:
+            connections.close_all()
+
     def flow(self, width, theme):
         output = Path(".cache/operafrota-browser")
         output.mkdir(parents=True, exist_ok=True)
@@ -86,7 +94,6 @@ class DeliveryBrowserTests(StaticLiveServerTestCase):
                 page.screenshot(path=str(output / f"confirmar-entrega-{width}.png"))
                 page.get_by_role("button", name="Confirmar entrega", exact=True).click()
                 expect(page.get_by_text("Entrega confirmada", exact=True)).to_be_visible()
-                self.assertEqual(DeliveryConfirmation.objects.count(), 1)
                 page.get_by_role("link", name="Voltar", exact=True).click()
                 expect(page).to_have_url(self.live_server_url + origin)
                 page.get_by_role("link", name="Entregas do dia", exact=True).click()
@@ -95,7 +102,8 @@ class DeliveryBrowserTests(StaticLiveServerTestCase):
                 expect(page.get_by_text("Placas com entrega confirmada hoje,", exact=False)).to_be_visible()
                 page.screenshot(path=str(output / f"entregas-confirmadas-{width}.png"))
 
-                self.import_base(timezone.now() + timedelta(days=1))
+                with ThreadPoolExecutor(max_workers=1) as executor:
+                    executor.submit(self.import_in_worker, timezone.now() + timedelta(days=1)).result()
                 page.goto(self.live_server_url + origin)
                 expect(page.locator("[data-delivery-prorrogated]")).to_have_text("Prorrogado")
                 page.screenshot(path=str(output / f"prorrogado-{width}.png"))
@@ -116,6 +124,7 @@ class DeliveryBrowserTests(StaticLiveServerTestCase):
                 context.close()
             finally:
                 browser.close()
+        self.assertEqual(DeliveryConfirmation.objects.count(), 1)
 
     def test_desktop_confirmation_and_status_followup(self):
         self.flow(1440, "light")
