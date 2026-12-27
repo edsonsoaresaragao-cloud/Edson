@@ -38,6 +38,33 @@ def previous_day(day):
     return day - timedelta(days=1) if day > date.min else None
 
 
+def _month_weeks(days, today):
+    groups = []
+    for day in days:
+        if not groups or day["date"].weekday() == 0:
+            groups.append([])
+        groups[-1].append(day)
+    weeks = []
+    for number, group in enumerate(groups, 1):
+        available = [day for day in group if day["available"]]
+        added = sum(day["added"] for day in available) if available else None
+        removed = sum(day["removed"] for day in available) if available else None
+        weeks.append(
+            {
+                "number": number,
+                "start": group[0]["date"],
+                "end": group[-1]["date"],
+                "known": len(available),
+                "elapsed": sum(day["date"] <= today for day in group),
+                "partial": len(available) < len(group),
+                "added": added,
+                "removed": removed,
+                "net": added - removed if available else None,
+            }
+        )
+    return weeks
+
+
 def _period(start, end, today, required, bases, counts, contents):
     def complete(day):
         return (
@@ -379,6 +406,7 @@ def supplier_evolution(user, params, week_start, month_start):
         **operation_context_from_data(data, params),
         "week": week,
         "month": month,
+        "month_weeks": _month_weeks(month["days"], today),
         "previous_month": previous,
         "weekly_rows": rows,
         "month_rows": [

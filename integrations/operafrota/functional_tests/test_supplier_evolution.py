@@ -209,6 +209,98 @@ class SupplierEvolutionTests(TestCase):
         self.assertEqual(previous["start"], date(2026, 11, 1))
         self.assertEqual(len(response.context["month_rows"]), 31)
 
+    def test_month_weeks_use_the_selected_month_and_sum_its_observed_movements(self):
+        a, new = self.row(self.a1), self.row(self.new)
+        for day, rows in (
+            ("2026-09-30", [a]),
+            ("2026-10-01", [a, new]),
+            ("2026-10-02", [a]),
+            ("2026-10-04", [a]),
+            ("2026-10-05", [new]),
+            ("2026-10-06", [new]),
+            ("2026-10-18", []),
+            ("2026-10-19", [a]),
+            ("2026-10-20", []),
+            ("2026-10-25", []),
+            ("2026-10-26", [a]),
+            ("2026-10-31", [new]),
+            ("2026-11-01", []),
+        ):
+            self.base(day, rows)
+        response = self.report(mes="2026-10")
+        weeks = response.context["month_weeks"]
+        self.assertEqual([week["number"] for week in weeks], [1, 2, 3, 4, 5])
+        self.assertEqual(
+            [(week["start"].day, week["end"].day) for week in weeks],
+            [(1, 4), (5, 11), (12, 18), (19, 25), (26, 31)],
+        )
+        self.assertEqual(
+            [(week["added"], week["removed"]) for week in weeks],
+            [(1, 1), (1, 1), (None, None), (1, 1), (1, 0)],
+        )
+        self.assertEqual(sum(week["added"] or 0 for week in weeks), 4)
+        self.assertEqual(sum(week["removed"] or 0 for week in weeks), 3)
+        self.assertEqual(
+            (response.context["month"]["added"], response.context["month"]["removed"]),
+            (4, 3),
+        )
+        self.assertIsNone(response.context["week"]["added"])
+        html = response.content.decode()
+        self.assertLess(
+            html.index("data-month-weeks>"), html.index('id="evolution-month-title"')
+        )
+
+    def test_month_week_totals_respect_supplier_filter_and_authorized_portfolio(self):
+        a, new, private = self.row(self.a1), self.row(self.new), self.row(self.b)
+        self.base("2026-11-30", [a, private])
+        self.base("2026-12-01", [a, new, private])
+        self.base("2026-12-02", [new])
+        admin = self.report().context["month_weeks"][0]
+        self.assertEqual((admin["added"], admin["removed"]), (1, 2))
+        filtered = self.report(fornecedor=self.supplier_b.tax_id).context[
+            "month_weeks"
+        ][0]
+        self.assertEqual((filtered["added"], filtered["removed"]), (0, 1))
+        self.client.force_login(self.owner)
+        restricted = self.report().context["month_weeks"][0]
+        self.assertEqual((restricted["added"], restricted["removed"]), (1, 1))
+
+    def test_month_weeks_keep_zero_missing_partial_and_future_states_separate(self):
+        self.base("2026-12-13", [])
+        self.base("2026-12-14", [])
+        self.week()
+        response = self.report()
+        weeks = response.context["month_weeks"]
+        self.assertIsNone(weeks[0]["added"])
+        self.assertEqual(
+            (weeks[2]["added"], weeks[2]["removed"], weeks[2]["known"]), (0, 0, 1)
+        )
+        self.assertEqual(
+            (weeks[3]["added"], weeks[3]["removed"], weeks[3]["net"]), (2, 3, -1)
+        )
+        self.assertEqual((weeks[3]["known"], weeks[3]["elapsed"]), (6, 6))
+        self.assertTrue(weeks[3]["partial"])
+        self.assertEqual((weeks[4]["known"], weeks[4]["elapsed"]), (0, 0))
+        self.assertIsNone(weeks[4]["added"])
+        self.assertContains(response, "Aguardando as datas")
+        self.assertContains(response, "data-month-week-added>0<")
+
+    def test_month_week_calendar_covers_short_leap_and_six_week_months(self):
+        for month, count, end in (
+            ("2021-02", 4, 28),
+            ("2024-02", 5, 29),
+            ("2026-03", 6, 31),
+        ):
+            with self.subTest(month=month):
+                weeks = self.report(mes=month).context["month_weeks"]
+                self.assertEqual(len(weeks), count)
+                self.assertEqual(weeks[0]["start"].isoformat(), month + "-01")
+                self.assertEqual(weeks[-1]["end"].isoformat(), f"{month}-{end}")
+                for before, after in zip(weeks, weeks[1:]):
+                    self.assertEqual(before["end"] + timedelta(days=1), after["start"])
+                    self.assertEqual(before["end"].weekday(), 6)
+                    self.assertEqual(after["start"].weekday(), 0)
+
     def test_leap_month_and_previous_year_are_valid_calendar_periods(self):
         self.today = date(2027, 1, 5)
         response = self.report(semana="2027-01-05", mes="2027-01")
