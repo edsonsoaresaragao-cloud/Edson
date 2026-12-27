@@ -15,6 +15,7 @@ from .vehicle_details import (
     read_vehicle_details,
 )
 from .first_bases import save_first_daily_bases
+from tracking.deliveries import reconcile_deliveries
 
 FIELDS = {
     "GF": {
@@ -382,6 +383,7 @@ def confirm(job, sheet, user):
         }
         job.save()
         save_first_daily_bases(job, segments, attribution)
+        reconcile_deliveries(job, segments, current)
         return job.summary
     finally:
         wb.close()

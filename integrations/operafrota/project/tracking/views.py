@@ -1,4 +1,7 @@
 from django.contrib import messages
+from django.core.exceptions import ValidationError
+from django.db import transaction
+from django.utils import timezone
 from django.contrib.auth.decorators import login_required, permission_required
 from django.shortcuts import get_object_or_404, redirect, render
 from django.http import FileResponse, Http404
@@ -9,6 +12,7 @@ from .services import register_update, close_episode, reopen_episode
 from accounts.access import visible_episodes, visible_suppliers
 from .navigation import episode_navigation
 from .vehicle_details import rac_vehicle_details
+from .deliveries import confirm_delivery, with_delivery_flags
 
 
 @login_required
@@ -40,7 +44,7 @@ def episode_create(request):
 @permission_required("tracking.view_episode", raise_exception=True)
 def episode_detail(request, pk):
     e = get_object_or_404(
-        visible_episodes(request.user).select_related(
+        with_delivery_flags(visible_episodes(request.user)).select_related(
             "vehicle", "supplier", "status", "assigned_to"
         ),
         pk=pk,
@@ -65,12 +69,18 @@ def episode_detail(request, pk):
 @login_required
 @permission_required("tracking.add_update", raise_exception=True)
 def quick_update(request, pk):
-    e = get_object_or_404(visible_episodes(request.user), pk=pk, closed_at__isnull=True)
+    e = get_object_or_404(
+        with_delivery_flags(visible_episodes(request.user)),
+        pk=pk, closed_at__isnull=True,
+    )
     navigation = episode_navigation(request, e)
     can_assign = request.user.has_perm("tracking.change_episode")
+    confirming = request.method == "POST" and request.POST.get("confirm_delivery") == "1"
+    data = request.POST.copy() if request.method == "POST" else None
+    if confirming and not data.get("comment", "").strip():
+        data["comment"] = "Entrega confirmada."
     form = UpdateForm(
-        request.POST or None,
-        request.FILES or None,
+        data, request.FILES or None,
         initial={
             "status": e.status_id,
             "assigned_to": e.assigned_to_id,
@@ -79,35 +89,55 @@ def quick_update(request, pk):
         },
     )
     if not can_assign:
-        form.fields["assigned_to"].queryset = get_user_model().objects.filter(
-            pk=e.assigned_to_id
-        )
+        form.fields["assigned_to"].queryset = get_user_model().objects.filter(pk=e.assigned_to_id)
         form.fields["assigned_to"].disabled = True
     if form.is_valid():
-        up = register_update(
-            episode=e,
-            user=request.user,
-            comment=form.cleaned_data["comment"],
-            status=form.cleaned_data["status"],
-            assignee_marker=can_assign,
-            assignee=form.cleaned_data["assigned_to"],
-            expected_marker=True,
-            expected=form.cleaned_data["expected_at"],
-            next_action=form.cleaned_data["next_action_at"],
-            origin="mobile" if request.POST.get("mobile") else "web",
-            contact_name=form.cleaned_data["contact_name"],
-            contact_phone=form.cleaned_data["contact_phone"],
-            contact_role=form.cleaned_data["contact_role"],
-        )
-        photo = form.cleaned_data.get("photos")
-        if photo:
-            UpdatePhoto.objects.create(update=up, image=photo, uploaded_by=request.user)
-        messages.success(request, "Atualização registrada com histórico.")
-        return redirect(navigation["episode_detail_url"])
+        values = {
+            "episode": e,
+            "user": request.user,
+            "comment": form.cleaned_data["comment"],
+            "status": form.cleaned_data["status"],
+            "assignee_marker": can_assign,
+            "assignee": form.cleaned_data["assigned_to"],
+            "expected_marker": True,
+            "expected": form.cleaned_data["expected_at"],
+            "next_action": form.cleaned_data["next_action_at"],
+            "origin": "mobile" if request.POST.get("mobile") else "web",
+            "contact_name": form.cleaned_data["contact_name"],
+            "contact_phone": form.cleaned_data["contact_phone"],
+            "contact_role": form.cleaned_data["contact_role"],
+        }
+        try:
+            with transaction.atomic():
+                if confirming:
+                    up, created = confirm_delivery(**values)
+                else:
+                    up, created = register_update(**values), True
+                photo = form.cleaned_data.get("photos")
+                if photo and created:
+                    UpdatePhoto.objects.create(update=up, image=photo, uploaded_by=request.user)
+        except ValidationError as error:
+            form.add_error(None, error)
+        else:
+            if confirming:
+                if created:
+                    messages.success(request, "Entrega confirmada e incluída em Entregas do dia.")
+                else:
+                    messages.info(request, "A entrega desta placa e SS já foi confirmada hoje.")
+            else:
+                messages.success(request, "Atualização registrada com histórico.")
+            return redirect(navigation["episode_detail_url"])
     return render(
         request,
         "tracking/quick_update.html",
-        {"form": form, "episode": e, **navigation},
+        {
+            "form": form, "episode": e,
+            "delivery_confirmed_today": e.delivery_confirmations.filter(
+                confirmed_date=timezone.localdate(),
+                confirmed_update__isnull=False,
+            ).exists(),
+            **navigation,
+        },
     )
 
 
