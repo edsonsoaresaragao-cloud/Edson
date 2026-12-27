@@ -11,11 +11,13 @@
     <div><p class="eyebrow">OPERAÇÃO / EVOLUÇÃO DA REDE</p><h1>Evolução dos fornecedores</h1><p class="text-muted">Recebidos e entregues na semana, com histórico e comparação mensal.</p></div>
     <a class="btn btn-outline-secondary" href="{% url 'suppliers:board' %}{% if board_region_query %}?{{ board_region_query }}{% endif %}">Placas por fornecedor</a>
   </div>
-  <aside class="card evolution-source-policy" aria-label="Regra de atualização dos dados" data-evolution-source-policy>
-    <strong>Primeiros anexos de cada dia</strong>
-    <p>A evolução usa o primeiro arquivo RAC (inclui ZARP) e o primeiro arquivo GF (inclui ASSINATURA) confirmados em cada dia. Comparamos o primeiro do dia anterior com o primeiro do dia em análise, no fuso do sistema.</p>
-    <p>Envios posteriores no mesmo dia não substituem essa comparação. Para os segmentos selecionados, a falta de uma base completa em qualquer um dos dois dias aparece como <strong>— · sem comparação</strong>.</p>
-  </aside>
+  <details class="card evolution-source-policy" aria-label="Regra de atualização dos dados" data-evolution-source-policy>
+    <summary>Primeiros anexos de cada dia</summary>
+    <div class="evolution-source-policy-content">
+      <p>A evolução usa o primeiro arquivo RAC (inclui ZARP) e o primeiro arquivo GF (inclui ASSINATURA) confirmados em cada dia. Comparamos o primeiro do dia anterior com o primeiro do dia em análise, no fuso do sistema.</p>
+      <p>Envios posteriores no mesmo dia não substituem essa comparação. Para os segmentos selecionados, a falta de uma base completa em qualquer um dos dois dias aparece como <strong>— · sem comparação</strong>.</p>
+    </div>
+  </details>
   <form class="card filter-panel" data-operation-filters>
     <div class="filter-title">{% include 'corporate_access/components/icon.html' with name='filter' %} Filtrar a operação</div>
     <div class="evolution-periods">
@@ -51,6 +53,19 @@
         </table>
       </div>
       <div class="pagination-bar"><span>Página {{ weekly_page.number }} de {{ weekly_page.paginator.num_pages }} · {{ supplier_count }} fornecedores</span><div>{% if weekly_page.has_previous %}<a href="?{{ report_query }}&amp;page={{ weekly_page.previous_page_number }}">Anterior</a>{% endif %}{% if weekly_page.has_next %}<a href="?{{ report_query }}&amp;page={{ weekly_page.next_page_number }}">Próxima</a>{% endif %}</div></div>
+    </div>
+  </section>
+  <section aria-labelledby="evolution-month-weeks-title" data-month-weeks>
+    <div class="evolution-section-heading"><div><h2 id="evolution-month-weeks-title">Semanas do mês · {{ month.start|date:'m/Y' }}</h2><p>Incluídos e entregues por semana, de segunda a domingo, contando somente os dias dentro do mês e os filtros selecionados.</p></div></div>
+    <div class="evolution-month-weeks">
+      {% for period in month_weeks %}
+      <article class="card evolution-month-week" data-month-week="{{ period.number }}">
+        <h3>Semana {{ period.number }}</h3><p class="evolution-week-range">{{ period.start|date:'d/m' }} a {{ period.end|date:'d/m' }}</p>
+        <dl><div><dt>Incluídos</dt><dd class="evolution-added" data-month-week-added>{{ period.added|default_if_none:'—' }}</dd></div><div><dt>Entregues</dt><dd class="evolution-removed" data-month-week-removed>{{ period.removed|default_if_none:'—' }}</dd></div></dl>
+        <p class="evolution-week-net">Saldo: <strong>{{ period.net|default_if_none:'—' }}</strong></p>
+        <p class="evolution-week-coverage">{% if not period.elapsed %}Aguardando as datas{% elif not period.known %}Sem comparação · 0 de {{ period.elapsed }} dias decorridos{% else %}{% if period.partial %}Parcial · {% endif %}{{ period.known }} de {{ period.elapsed }} dias decorridos com comparação{% endif %}</p>
+      </article>
+      {% endfor %}
     </div>
   </section>
   <section aria-labelledby="evolution-month-title">
