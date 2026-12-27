@@ -20,7 +20,7 @@ def rac_vehicle_details(episode):
         {"label": "Odômetro", "value": integer(episode.bi_odometer, " km")},
         {"label": "Teve reboque?", "value": tow},
         {"label": "Idade (Dias)", "value": integer(episode.bi_age_days)},
-        {"label": "Desativado", "value": episode.bi_deactivated or "—"},
+        {"label": "Desativar?", "value": episode.bi_deactivated or "—"},
         {"label": "Fipe", "value": episode.bi_fipe or "—", "wide": True},
         {
             "label": "Situação Anterior",

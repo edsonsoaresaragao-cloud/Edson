@@ -102,7 +102,7 @@ class RACHistoryDetailsTests(TestCase):
                         "Odômetro": "78.500 km",
                         "Teve reboque?": "Rebocado",
                         "Idade (Dias)": "1.234",
-                        "Desativado": "Não",
+                        "Desativar?": "Não",
                         "Fipe": "R$ 78.500,50",
                         "Situação Anterior": "24 - DISPONÍVEL",
                         "Situação Atual": "26 - MANUTENÇÃO",
@@ -166,7 +166,7 @@ class RACHistoryDetailsTests(TestCase):
                     headings=HEADINGS + ["Desativado"],
                 )
                 response = self.history()
-                self.assertEqual(self.facts(response)["Desativado"], expected)
+                self.assertEqual(self.facts(response)["Desativar?"], expected)
                 self.assertIsNone(response.context["episode"].closed_at)
                 self.assertFalse(response.context["episode"].vehicle.is_deleted)
 
@@ -175,7 +175,7 @@ class RACHistoryDetailsTests(TestCase):
         facts = self.facts(self.history())
         self.assertEqual(facts["Odômetro"], "0 km")
         self.assertEqual(facts["Idade (Dias)"], "0")
-        self.assertEqual(facts["Desativado"], "Não")
+        self.assertEqual(facts["Desativar?"], "Não")
         self.assertEqual(facts["Teve reboque?"], "Não")
         self.assertEqual(facts["Fipe"], "0")
         self.assertNotContains(self.history(), "Rebocado")
@@ -322,7 +322,7 @@ class RACHistoryDetailsTests(TestCase):
         fields = self.facts(self.history())
         self.assertEqual(fields["Odômetro"], "12.345 km")
         self.assertEqual(fields["Idade (Dias)"], "0")
-        self.assertEqual(fields["Desativado"], "Sim")
+        self.assertEqual(fields["Desativar?"], "Sim")
         self.assertEqual(fields["Situação Atual"], "26 - MANUTENÇÃO")
         self.source([self.row(odometer="-1", age="não informada")])
         fields = self.facts(self.history())
