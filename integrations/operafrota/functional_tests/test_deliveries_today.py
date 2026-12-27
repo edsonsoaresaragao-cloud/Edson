@@ -9,6 +9,7 @@ from django.utils import timezone
 
 from corporate_access.models import CorporateIdentity
 from tracking.models import Episode
+from tracking.deliveries import confirm_delivery
 from . import test_technician_filters as fixtures
 
 
@@ -35,7 +36,12 @@ class DeliveriesTodayTests(TestCase):
     def due(self, episode, hour=12, day=0):
         episode.expected_at = self.start + timedelta(days=day, hours=hour)
         episode.save()
+        self.confirmed(episode, episode.expected_at)
         return episode
+
+    def confirmed(self, episode, at):
+        with patch("django.utils.timezone.now", return_value=at):
+            confirm_delivery(episode=episode, user=self.admin, comment="Entrega sintética confirmada.")
 
     def deliveries(self, **params):
         response = self.client.get(reverse("vehicles:deliveries"), params)
@@ -45,7 +51,7 @@ class DeliveriesTodayTests(TestCase):
     def plates(self, response):
         return {episode.vehicle.plate for episode in response.context["page"]}
 
-    def test_unfiltered_cards_list_every_current_segment_and_order_by_forecast(self):
+    def test_unfiltered_cards_list_confirmed_segments_and_order_by_confirmation(self):
         response = self.deliveries()
         self.assertEqual(response.context["delivery_date"], self.today)
         self.assertEqual(
@@ -54,13 +60,13 @@ class DeliveriesTodayTests(TestCase):
         )
         self.assertEqual(
             [episode.vehicle.plate for episode in response.context["page"]],
-            ["DEF2G45", "ABC1D23", "ASG1A11", "GHI3J67", "JKL4M89"],
+            ["JKL4M89", "GHI3J67", "ASG1A11", "ABC1D23", "DEF2G45"],
         )
         for key in ("total", "RAC", "GF", "ASSINATURA"):
             self.assertContains(response, f'data-delivery-count="{key}"', count=1)
         self.assertContains(response, "21/12/2026")
 
-    def test_local_midnight_boundaries_and_expected_date_not_next_action(self):
+    def test_local_midnight_boundaries_use_confirmation_and_not_next_action(self):
         for plate, expected in (
             ("BEF1A11", self.start - timedelta(microseconds=1)),
             ("STA1A11", self.start),
@@ -68,15 +74,15 @@ class DeliveriesTodayTests(TestCase):
             ("NXT1A11", self.start + timedelta(days=1)),
         ):
             episode = self.episode(plate, self.supplier_a)
-            episode.expected_at = expected
-            episode.save()
+            self.confirmed(episode, expected)
         self.unassigned.next_action_at = self.start + timedelta(hours=10)
         self.unassigned.save()
         self.named.next_action_at = self.start + timedelta(hours=11)
         self.named.save()
         self.a1.next_action_at = self.start + timedelta(days=1, hours=21)
         self.a1.save()
-        response = self.deliveries(data="2027-01-01")
+        with patch("django.utils.timezone.now", return_value=self.start + timedelta(days=1, microseconds=-1)):
+            response = self.deliveries(data="2027-01-01")
         self.assertTrue({"STA1A11", "END1A11", "ABC1D23"} <= self.plates(response))
         self.assertFalse(
             {"BEF1A11", "NXT1A11", "MNO5P01", "QRS6T23"} & self.plates(response)
@@ -135,7 +141,7 @@ class DeliveriesTodayTests(TestCase):
         )
         self.assertEqual(subscription.context["technicians"], [fixtures.TECHNICIAN])
 
-    def test_closed_absent_deleted_records_cannot_be_enabled_by_history_parameters(
+    def test_confirmed_closed_and_absent_records_remain_counted_but_deleted_are_hidden(
         self,
     ):
         self.a1.is_deleted = True
@@ -147,11 +153,11 @@ class DeliveriesTodayTests(TestCase):
         self.legacy.bi_present = False
         self.legacy.save()
         response = self.deliveries(finalizada="1")
-        self.assertEqual(self.plates(response), {"ASG1A11"})
-        self.assertEqual(response.context["delivery_counts"]["total"], 1)
+        self.assertEqual(self.plates(response), {"ASG1A11", "GHI3J67", "JKL4M89"})
+        self.assertEqual(response.context["delivery_counts"]["total"], 3)
         self.assertNotContains(response, 'type="hidden" name="finalizada"')
 
-    def test_same_plate_counts_once_using_earliest_matching_order_in_its_portfolio(
+    def test_same_plate_counts_once_using_latest_matching_confirmation_in_its_portfolio(
         self,
     ):
         other_order = Episode.objects.create(
@@ -165,6 +171,7 @@ class DeliveriesTodayTests(TestCase):
             expected_at=self.start + timedelta(hours=12),
             created_by=self.admin,
         )
+        self.confirmed(other_order, self.start + timedelta(hours=16))
         response = self.deliveries(q="ABC1D23")
         self.assertEqual(
             [episode.pk for episode in response.context["page"]], [other_order.pk]
@@ -244,7 +251,7 @@ class DeliveriesTodayTests(TestCase):
         )
         self.assertContains(
             response,
-            "Nenhuma placa com entrega prevista para hoje nos filtros selecionados.",
+            "Nenhuma entrega confirmada hoje nos filtros selecionados.",
         )
         self.assertContains(
             response, f'href="{reverse("vehicles:deliveries")}">Limpar</a>'

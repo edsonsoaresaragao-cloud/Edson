@@ -1,6 +1,6 @@
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.db import models
+from django.db import models, transaction
 from django.db.models import Q
 from django.utils import timezone
 from vehicles.models import SoftDelete
@@ -123,6 +123,26 @@ class Episode(SoftDelete):
             models.Index(fields=["status", "assigned_to"]),
             models.Index(fields=["entry_at", "closed_at"]),
         ]
+
+    def save(self, *args, **kwargs):
+        fields = kwargs.get("update_fields")
+        check_status = self.pk and (
+            fields is None or "status" in fields or "status_id" in fields
+        )
+        previous = (
+            type(self).all_objects.filter(pk=self.pk).values_list("status_id", flat=True).first()
+            if check_status else None
+        )
+        if previous is not None and previous != self.status_id:
+            with transaction.atomic():
+                result = super().save(*args, **kwargs)
+                self.delivery_confirmations.filter(resolved_at__isnull=True).exclude(
+                    confirmed_status_id=self.status_id
+                ).update(
+                    resolved_at=timezone.now()
+                )
+                return result
+        return super().save(*args, **kwargs)
 
     @property
     def days_idle(self):
@@ -316,3 +336,33 @@ class UpdatePhoto(models.Model):
     class Meta:
         ordering = ["created_at"]
         default_permissions = ("add", "view")
+
+
+class DeliveryConfirmation(models.Model):
+    episode = models.ForeignKey(
+        Episode, on_delete=models.PROTECT, related_name="delivery_confirmations"
+    )
+    confirmed_update = models.OneToOneField(
+        Update, null=True, blank=True, on_delete=models.PROTECT,
+        related_name="delivery_confirmation",
+    )
+    plate = models.CharField(max_length=7)
+    service_order = models.CharField(max_length=40)
+    segment = models.CharField(max_length=10, choices=list(SEGMENT_LABELS.items()))
+    confirmed_status = models.ForeignKey(Status, on_delete=models.PROTECT, related_name="+")
+    confirmed_at = models.DateTimeField(default=timezone.now, db_index=True)
+    confirmed_date = models.DateField(db_index=True)
+    checked_import = models.ForeignKey(
+        "imports_app.ImportJob", null=True, blank=True, on_delete=models.PROTECT,
+        related_name="checked_deliveries",
+    )
+    prorrogated_at = models.DateTimeField(null=True, blank=True)
+    resolved_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-confirmed_at", "-pk"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["episode", "confirmed_date"], name="uniq_delivery_episode_day"
+            )
+        ]

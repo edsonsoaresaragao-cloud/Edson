@@ -1,0 +1,53 @@
+name: OperaFrota
+on:
+  push:
+    branches: [main]
+    paths:
+      - "integrations/operafrota/**"
+      - ".github/workflows/operafrota.yml"
+  pull_request:
+    paths:
+      - "integrations/operafrota/**"
+      - ".github/workflows/operafrota.yml"
+jobs:
+  operafrota:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: integrations/operafrota/requirements.txt
+      - run: python -m pip install -r integrations/operafrota/requirements.txt
+      - name: Conferir migrations
+        env:
+          PYTHONPATH: integrations/operafrota/project:integrations/operafrota
+          DJANGO_SETTINGS_MODULE: functional_tests.settings
+        run: python -m django makemigrations --check --dry-run
+      - name: Testes funcionais com dados sintéticos
+        env:
+          PYTHONPATH: integrations/operafrota/project:integrations/operafrota
+          DJANGO_SETTINGS_MODULE: functional_tests.settings
+        run: python -m django test functional_tests --noinput
+      - name: Testes de integração e acesso
+        env:
+          PYTHONPATH: integrations/operafrota
+          DJANGO_SETTINGS_MODULE: integration_tests.settings
+        run: python -m django test integration_tests --noinput
+
+      - name: Preparar navegador de teste
+        run: |
+          python -m pip install "playwright>=1.56,<2"
+          python -m playwright install --with-deps chromium
+      - name: Confirmar entrega e tratar prorrogação no navegador
+        env:
+          PYTHONPATH: integrations/operafrota/project:integrations/operafrota
+          DJANGO_SETTINGS_MODULE: functional_tests.settings
+        run: python -m django test browser_tests.delivery_confirmation --noinput
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: operafrota-entregas-navegador
+          path: .cache/operafrota-browser/
+          if-no-files-found: ignore

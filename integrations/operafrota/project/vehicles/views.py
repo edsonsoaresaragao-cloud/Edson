@@ -10,6 +10,7 @@ from django.utils import timezone
 from .forms import VehicleForm
 from tracking.monitoring import monitoring_state
 from tracking.models import Update
+from tracking.deliveries import confirmed_deliveries, with_delivery_flags
 from accounts.access import visible_episodes
 from .technicians import with_technician_names
 from .ordering import order_by_supplier
@@ -71,7 +72,7 @@ def monitoring_page(episodes, params):
     latest_comment = Update.objects.filter(episode_id=OuterRef("pk")).order_by(
         "-created_at", "-pk"
     )
-    episodes = episodes.annotate(
+    episodes = with_delivery_flags(episodes).annotate(
         latest_monitoring_comment=Subquery(latest_comment.values("comment")[:1])
     )
     page = Paginator(episodes, 25).get_page(params.get("page"))
@@ -122,22 +123,21 @@ def list_episodes(request):
 @permission_required("tracking.view_episode", raise_exception=True)
 def deliveries_today(request):
     today = timezone.localdate()
-    start = timezone.make_aware(datetime.combine(today, time.min))
-    end = timezone.make_aware(datetime.combine(today + timedelta(days=1), time.min))
-    scope = monitoring_scope(request.user).filter(
-        vehicle__is_deleted=False, expected_at__gte=start, expected_at__lt=end
+    scope = confirmed_deliveries(
+        monitoring_scope(request.user, include_closed=True).filter(vehicle__is_deleted=False),
+        today,
     )
     episodes = apply_episode_filters(scope, request.GET)
-    # Keep the earliest matching delivery forecast when a plate has several SS.
+    # Keep the latest authorized confirmation when a plate has several SS.
     first = episodes.filter(vehicle_id=OuterRef("vehicle_id")).order_by(
-        "expected_at", "pk"
+        "-delivery_confirmed_at", "-pk"
     )
     episodes = episodes.filter(pk=Subquery(first.values("pk")[:1]))
     order = monitoring_order(request.GET)
     episodes = (
         order_by_supplier(episodes, descending=order == "fornecedor_za")
         if order
-        else episodes.order_by("expected_at", "vehicle__plate", "service_order", "pk")
+        else episodes.order_by("-delivery_confirmed_at", "vehicle__plate", "service_order", "pk")
     )
     counts = plate_counts(episodes)
     return render(
