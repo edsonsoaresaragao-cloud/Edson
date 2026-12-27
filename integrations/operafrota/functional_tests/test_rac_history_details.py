@@ -19,7 +19,7 @@ HEADINGS = [
     "Odômetro",
     "Teve Reboque?",
     "Idade (Dias)",
-    "Desativado",
+    "Desativar?",
     "Fipe",
     "Situação Anterior",
     "Situação",
@@ -150,6 +150,26 @@ class RACHistoryDetailsTests(TestCase):
                 self.assertEqual(response.context["episode"].bi_vehicle_status, "26")
                 self.assertEqual(response.context["episode"].status.name, "EM SERVICO")
 
+    def test_deactivate_question_column_takes_priority_and_preserves_false_and_blank(
+        self,
+    ):
+        for value, expected, legacy in (
+            ("S", "Sim", "N"),
+            ("N", "Não", "S"),
+            (True, "Sim", False),
+            (False, "Não", True),
+            (None, "—", "S"),
+        ):
+            with self.subTest(value=value):
+                self.source(
+                    [self.row(deactivated=value) + [legacy]],
+                    headings=HEADINGS + ["Desativado"],
+                )
+                response = self.history()
+                self.assertEqual(self.facts(response)["Desativado"], expected)
+                self.assertIsNone(response.context["episode"].closed_at)
+                self.assertFalse(response.context["episode"].vehicle.is_deleted)
+
     def test_false_flags_and_zero_values_are_not_replaced_by_missing_data(self):
         self.source([self.row(odometer=0, age=0, tow="N", deactivated=False, fipe=0)])
         facts = self.facts(self.history())
@@ -207,6 +227,7 @@ class RACHistoryDetailsTests(TestCase):
         self.assertEqual(after["bi_odometer"], 78500)
         self.assertEqual(after["bi_fipe"], "R$ 78.500,50")
         self.assertEqual(after["bi_current_situation"], "26 - MANUTENÇÃO")
+        self.assertEqual(after["bi_deactivated"], "Não")
         for field in EMPTY_FIELDS:
             before.pop(field)
             after.pop(field)

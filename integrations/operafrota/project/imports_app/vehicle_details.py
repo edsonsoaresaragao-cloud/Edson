@@ -21,7 +21,7 @@ HEADERS = {
     "tow": ("tevereboque",),
     "odometer": ("odometro", "quilometragem", "km"),
     "age_days": ("idadedias", "idadeemdias"),
-    "deactivated": ("desativado",),
+    "deactivated": ("desativar", "desativado"),
     "fipe": ("fipe", "valorfipe", "codigofipe"),
     "previous_situation": ("situacaoanterior",),
     "current_situation": ("situacao", "situacaoatual"),
