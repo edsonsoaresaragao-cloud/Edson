@@ -2,13 +2,14 @@
 
 from calendar import monthrange
 from collections import Counter, defaultdict
-from datetime import timedelta
+from datetime import date, timedelta
 from functools import lru_cache
 
 from django.utils import timezone
 
 from accounts.access import visible_episodes, visible_suppliers
-from tracking.models import DailySnapshot, DailySnapshotItem
+from tracking.models import FirstDailySnapshot, FirstDailySnapshotItem
+from imports_app.models import ImportJob
 from vehicles.filtering import (
     FILTER_KEYS,
     complete_tax_id,
@@ -33,13 +34,23 @@ def month_end(start):
     return start.replace(day=monthrange(start.year, start.month)[1])
 
 
+def previous_day(day):
+    return day - timedelta(days=1) if day > date.min else None
+
+
 def _period(start, end, today, required, bases, counts, contents):
     def complete(day):
-        return all(
-            segment in bases.get(day, {})
-            and bases[day][segment].attribution_captured
-            and counts[bases[day][segment].pk] == bases[day][segment].stock
-            for segment in required
+        return (
+            all(
+                segment in bases.get(day, {})
+                and bases[day][segment].attribution_captured
+                and counts[bases[day][segment].pk] == bases[day][segment].stock
+                for segment in required
+            )
+            and len(
+                {bases[day][segment].source_id for segment in required & {"GF", "MEOO"}}
+            )
+            <= 1
         )
 
     def stock(day):
@@ -50,10 +61,9 @@ def _period(start, end, today, required, bases, counts, contents):
         return combined
 
     common = sorted(day for day, group in bases.items() if required <= group.keys())
-    prior = [day for day in common if day < start]
-    previous = prior[-1] if prior and complete(prior[-1]) else None
     days = []
     for day in dates_between(start, end):
+        previous = previous_day(day)
         item = {
             "date": day,
             "weekday": WEEKDAYS[day.weekday()],
@@ -71,15 +81,16 @@ def _period(start, end, today, required, bases, counts, contents):
             )
         elif day not in common:
             missing = required - bases.get(day, {}).keys()
-            item["reason"] = "Sem base de " + ", ".join(
+            item["reason"] = "Sem primeira base de " + ", ".join(
                 SEGMENT_LABELS[segment] for segment in sorted(missing)
             )
         elif not complete(day):
-            item["reason"] = "Base sem detalhamento completo"
-            previous = None
+            item["reason"] = (
+                "Primeiro arquivo indisponível ou sem detalhamento completo"
+            )
         else:
-            if previous is None:
-                item["reason"] = "Sem base anterior completa"
+            if not complete(previous):
+                item["reason"] = "Sem primeira base completa do dia anterior"
             else:
                 current, before = stock(day), stock(previous)
                 item["counts"] = {
@@ -96,7 +107,6 @@ def _period(start, end, today, required, bases, counts, contents):
                     removed=sum(value[1] for value in item["counts"].values()),
                     reason="Comparação disponível",
                 )
-            previous = day
         days.append(item)
     known = sum(day["available"] for day in days)
     elapsed = sum(day["date"] <= today for day in days)
@@ -151,10 +161,23 @@ def supplier_evolution(user, params, week_start, month_start):
         if supplier is None or supplier in suppliers
     }
     metadata = list(
-        DailySnapshot.objects.filter(
-            segment__in=SEGMENT_LABELS, snapshot_date__lte=horizon
+        FirstDailySnapshot.objects.filter(
+            segment__in=SEGMENT_LABELS,
+            snapshot_date__lte=horizon,
+            source__state=ImportJob.State.DONE,
+            source__confirmed_at__lte=timezone.now(),
         )
-        .only("pk", "snapshot_date", "segment", "stock", "attribution_captured")
+        .select_related("source")
+        .only(
+            "pk",
+            "snapshot_date",
+            "segment",
+            "stock",
+            "attribution_captured",
+            "source__id",
+            "source__segment",
+            "source__confirmed_at",
+        )
         .order_by("snapshot_date", "segment")
     )
     by_date = defaultdict(dict)
@@ -247,14 +270,15 @@ def supplier_evolution(user, params, week_start, month_start):
         for base in metadata
         if any(start <= base.snapshot_date <= end for start, end in windows)
     }
-    # A source's latest prior record also identifies suppliers that only left the base.
+    # The previous calendar day is the only baseline; gaps are not bridged.
     for start, _ in windows:
         for segment in SEGMENT_LABELS:
             prior = next(
                 (
                     base
                     for base in reversed(metadata)
-                    if base.segment == segment and base.snapshot_date < start
+                    if base.segment == segment
+                    and base.snapshot_date == previous_day(start)
                 ),
                 None,
             )
@@ -267,7 +291,7 @@ def supplier_evolution(user, params, week_start, month_start):
     def load(ids):
         ids = set(ids) - loaded
         for snapshot, plate, order, region, supplier in (
-            DailySnapshotItem.objects.filter(snapshot_id__in=ids)
+            FirstDailySnapshotItem.objects.filter(snapshot_id__in=ids)
             .values_list(
                 "snapshot_id", "plate", "service_order", "region_id", "supplier_id"
             )
@@ -288,12 +312,12 @@ def supplier_evolution(user, params, week_start, month_start):
         if selected["segmento"]
         else needed.copy()
     )
-    common = sorted(day for day, group in by_date.items() if required <= group.keys())
     baseline_ids = set()
     for start, _ in windows:
-        prior = next((day for day in reversed(common) if day < start), None)
-        if prior:
-            baseline_ids.update(by_date[prior][segment].pk for segment in required)
+        prior = by_date.get(previous_day(start), {})
+        baseline_ids.update(
+            base.pk for segment, base in prior.items() if segment in required
+        )
     load(baseline_ids)
     week, month, previous = [
         _period(start, end, today, required, by_date, counts, contents)
