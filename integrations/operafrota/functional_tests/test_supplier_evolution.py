@@ -1,4 +1,4 @@
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlencode, urlsplit
 
@@ -6,7 +6,8 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from tracking.models import DailySnapshot, Episode
+from tracking.models import DailySnapshot, FirstDailySnapshot, Episode
+from imports_app.models import ImportJob
 from vehicles.models import Region, Supplier
 from . import test_technician_filters as fixtures
 from .test_technician_filters import LinkCollector
@@ -19,6 +20,7 @@ class SupplierEvolutionTests(TestCase):
     def setUp(self):
         fixtures.TechnicianFilterTests.setUp(self)
         DailySnapshot.objects.all().delete()
+        FirstDailySnapshot.objects.all().delete()
         self.new = self.episode("NOV0001", self.supplier_a)
         self.today = date(2026, 12, 26)
 
@@ -33,8 +35,25 @@ class SupplierEvolutionTests(TestCase):
 
     def base(self, day, rows=(), segment="GF", **changes):
         rows = list(rows)
-        base = DailySnapshot.objects.create(
-            snapshot_date=date.fromisoformat(day),
+        day = date.fromisoformat(day)
+        moment = timezone.make_aware(datetime.combine(day, time(8)))
+        source, _ = ImportJob.objects.get_or_create(
+            user=self.admin,
+            segment="RAC" if segment == "RAC" else "GF",
+            state=ImportJob.State.DONE,
+            confirmed_at=moment,
+            defaults={
+                "original_name": "primeira-base-sintetica.xlsx",
+                "stored_file": "fixture-first.xlsx",
+                "summary": {"segments": []},
+            },
+        )
+        if segment not in source.summary["segments"]:
+            source.summary["segments"].append(segment)
+            source.save(update_fields=["summary"])
+        base = FirstDailySnapshot.objects.create(
+            snapshot_date=day,
+            source=source,
             segment=segment,
             stock=changes.pop("stock", len(rows)),
             attribution_captured=changes.pop("attribution_captured", True),
@@ -162,13 +181,16 @@ class SupplierEvolutionTests(TestCase):
         self.assertEqual(week["days"][1]["added"], 0)
         self.assertEqual(week["known"], 1)
 
-    def test_gaps_are_labelled_and_next_comparison_identifies_its_actual_baseline(self):
+    def test_gaps_are_not_bridged_and_only_consecutive_days_are_compared(self):
         self.base("2026-12-18", [self.row(self.a1)])
         self.base("2026-12-22", [self.row(self.new)])
+        self.base("2026-12-23", [self.row(self.new)])
         week = self.report().context["week"]
         self.assertFalse(week["days"][0]["available"])
-        self.assertEqual(week["days"][1]["baseline"], date(2026, 12, 18))
-        self.assertEqual((week["added"], week["removed"]), (1, 1))
+        self.assertIsNone(week["days"][1]["baseline"])
+        self.assertIn("dia anterior", week["days"][1]["reason"])
+        self.assertEqual(week["days"][2]["baseline"], date(2026, 12, 22))
+        self.assertEqual((week["added"], week["removed"]), (0, 0))
 
     def test_monthly_history_and_previous_month_use_their_own_saved_daily_bases(self):
         a, new = self.row(self.a1), self.row(self.new)
@@ -194,6 +216,9 @@ class SupplierEvolutionTests(TestCase):
         self.assertEqual(response.context["previous_month"]["start"], date(2026, 12, 1))
         response = self.report(semana="2024-02-29", mes="2024-02")
         self.assertEqual(len(response.context["month"]["days"]), 29)
+        response = self.report(semana="0001-01-01", mes="0002-01")
+        self.assertEqual(len(response.context["week"]["days"]), 7)
+        self.assertIsNone(response.context["week"]["days"][0]["baseline"])
         self.assertEqual(len(response.context["previous_month"]["days"]), 31)
 
     def test_multiple_filters_and_free_supplier_names_keep_union_and_intersection(self):
@@ -268,13 +293,13 @@ class SupplierEvolutionTests(TestCase):
         for day, region in ((20, nde2), (21, self.north)):
             self.base(f"2026-12-{day}", [self.row(self.a1, region_id=region.pk)], "RAC")
             self.base(f"2026-12-{day}", [self.row(self.a1, region_id=self.south.pk)])
-        before = list(DailySnapshot.objects.values())
+        before = list(FirstDailySnapshot.objects.values())
         response = self.report(regiao=str(self.north.pk))
         self.assertEqual(
             (response.context["week"]["added"], response.context["week"]["removed"]),
             (0, 0),
         )
-        self.assertEqual(list(DailySnapshot.objects.values()), before)
+        self.assertEqual(list(FirstDailySnapshot.objects.values()), before)
         self.assertContains(response, "NDE3")
 
     def test_ambiguous_nde12_reference_remains_in_nde12(self):

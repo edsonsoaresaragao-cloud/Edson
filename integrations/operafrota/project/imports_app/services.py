@@ -14,6 +14,7 @@ from .vehicle_details import (
     detail_columns,
     read_vehicle_details,
 )
+from .first_bases import save_first_daily_bases
 
 FIELDS = {
     "GF": {
@@ -380,6 +381,7 @@ def confirm(job, sheet, user):
             "sheet": ws.title,
         }
         job.save()
+        save_first_daily_bases(job, segments, attribution)
         return job.summary
     finally:
         wb.close()

@@ -260,6 +260,52 @@ class DailySnapshotItem(models.Model):
         ]
 
 
+class FirstDailySnapshot(models.Model):
+    """Immutable first confirmed source used only by supplier evolution."""
+
+    snapshot_date = models.DateField(db_index=True)
+    segment = models.CharField(
+        max_length=10, choices=list(SEGMENT_LABELS.items()), db_index=True
+    )
+    source = models.ForeignKey(
+        "imports_app.ImportJob",
+        on_delete=models.PROTECT,
+        related_name="first_daily_bases",
+    )
+    stock = models.PositiveIntegerField(default=0)
+    attribution_captured = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ["snapshot_date", "segment"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["snapshot_date", "segment"], name="uniq_first_daily_segment"
+            )
+        ]
+
+
+class FirstDailySnapshotItem(models.Model):
+    snapshot = models.ForeignKey(
+        FirstDailySnapshot, on_delete=models.CASCADE, related_name="items"
+    )
+    plate = models.CharField(max_length=7)
+    service_order = models.CharField(max_length=40)
+    region = models.ForeignKey(
+        "vehicles.Region", null=True, blank=True, on_delete=models.PROTECT
+    )
+    supplier = models.ForeignKey(
+        "vehicles.Supplier", null=True, blank=True, on_delete=models.PROTECT
+    )
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["snapshot", "plate", "service_order"],
+                name="uniq_first_daily_plate_ss",
+            )
+        ]
+
+
 class UpdatePhoto(models.Model):
     update = models.ForeignKey(Update, on_delete=models.PROTECT, related_name="photos")
     image = models.ImageField(upload_to="tracking/%Y/%m/%d/")
