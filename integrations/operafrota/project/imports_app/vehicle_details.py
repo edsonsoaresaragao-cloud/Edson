@@ -24,7 +24,7 @@ HEADERS = {
     "deactivated": ("desativado",),
     "fipe": ("fipe", "valorfipe", "codigofipe"),
     "previous_situation": ("situacaoanterior",),
-    "current_situation": ("situacaoatual",),
+    "current_situation": ("situacao", "situacaoatual"),
 }
 
 IMPORTED_DETAIL_FIELDS = (
