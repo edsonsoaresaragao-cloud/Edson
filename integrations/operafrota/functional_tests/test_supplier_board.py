@@ -341,5 +341,9 @@ class SupplierBoardTests(TestCase):
         )
         self.assertLess(
             html.index(">Placas por fornecedor</span>"),
+            html.index(">Evolução dos fornecedores</span>"),
+        )
+        self.assertLess(
+            html.index(">Evolução dos fornecedores</span>"),
             html.index(">Fornecedores</span>"),
         )
