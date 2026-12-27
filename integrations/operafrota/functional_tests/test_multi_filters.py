@@ -255,8 +255,9 @@ class MultiFilterTests(TestCase):
         )
 
     def test_deliveries_preserve_selection_lists_and_do_not_duplicate_a_plate(self):
-        noon = timezone.localtime().replace(hour=12, minute=0, second=0, microsecond=0)
-        Episode.objects.update(expected_at=noon)
+        from tracking.deliveries import confirm_delivery
+        for episode in Episode.objects.filter(closed_at__isnull=True):
+            confirm_delivery(episode=episode, user=self.admin, comment="Entrega sintética confirmada.")
         response = self.get("vehicles:deliveries", self.both())
         self.assertEqual(
             self.plates(response), {"ABC1D23", "SUL0001", "DEF2G45", "GHI3J67"}

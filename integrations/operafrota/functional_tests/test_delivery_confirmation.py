@@ -33,6 +33,7 @@ class DeliveryConfirmationTests(TestCase):
 
     def import_rows(self, rows, moment, segment="GF"):
         self.clock.return_value = datetime.fromisoformat(moment)
+        self.client.force_login(self.admin)
         job = self.upload(rows, segment)
         self.confirm_import(job)
         return job
@@ -262,6 +263,7 @@ class DeliveryConfirmationTests(TestCase):
     def test_a_preview_does_not_trigger_or_replace_the_first_confirmed_import(self):
         self.record()
         self.clock.return_value = datetime.fromisoformat("2026-12-22T07:00:00-03:00")
+        self.client.force_login(self.admin)
         self.upload([self.row("GFA1A11", "SS-1")])
         self.assertFalse(self.active_alert())
         self.next_day()
