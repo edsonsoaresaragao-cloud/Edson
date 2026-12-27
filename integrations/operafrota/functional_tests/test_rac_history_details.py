@@ -22,9 +22,9 @@ HEADINGS = [
     "Desativado",
     "Fipe",
     "Situação Anterior",
-    "Situação Atual",
-    "Grupo RAC",
     "Situação",
+    "Grupo RAC",
+    "Código Situação",
 ]
 EMPTY_FIELDS = {
     "bi_odometer": None,
@@ -134,6 +134,22 @@ class RACHistoryDetailsTests(TestCase):
         self.assertEqual(self.facts(self.history("SS-2"))["Situação Atual"], "34")
         self.assertEqual(self.facts(self.history("SS-1"))["Fipe"], "001234-5")
 
+    def test_situation_column_takes_priority_over_legacy_alias_and_vehicle_code(self):
+        for current, expected in (
+            ("35 - PREPARAÇÃO", "35 - PREPARAÇÃO"),
+            (0, "0"),
+            (None, "—"),
+        ):
+            with self.subTest(current=current):
+                self.source(
+                    [self.row(current=current) + ["24 - COLUNA LEGADA"]],
+                    headings=HEADINGS + ["Situação Atual"],
+                )
+                response = self.history()
+                self.assertEqual(self.facts(response)["Situação Atual"], expected)
+                self.assertEqual(response.context["episode"].bi_vehicle_status, "26")
+                self.assertEqual(response.context["episode"].status.name, "EM SERVICO")
+
     def test_false_flags_and_zero_values_are_not_replaced_by_missing_data(self):
         self.source([self.row(odometer=0, age=0, tow="N", deactivated=False, fipe=0)])
         facts = self.facts(self.history())
@@ -190,6 +206,7 @@ class RACHistoryDetailsTests(TestCase):
         after = Episode.objects.values().get()
         self.assertEqual(after["bi_odometer"], 78500)
         self.assertEqual(after["bi_fipe"], "R$ 78.500,50")
+        self.assertEqual(after["bi_current_situation"], "26 - MANUTENÇÃO")
         for field in EMPTY_FIELDS:
             before.pop(field)
             after.pop(field)
@@ -275,7 +292,7 @@ class RACHistoryDetailsTests(TestCase):
             "SITUAÇÃO_ANTERIOR",
             "SITUAÇÃO_ATUAL",
             "Grupo RAC",
-            "Situação",
+            "Código Situação",
         ]
         self.source(
             [self.row(odometer="12.345,0", age="0,0", deactivated="S")],
@@ -285,6 +302,7 @@ class RACHistoryDetailsTests(TestCase):
         self.assertEqual(fields["Odômetro"], "12.345 km")
         self.assertEqual(fields["Idade (Dias)"], "0")
         self.assertEqual(fields["Desativado"], "Sim")
+        self.assertEqual(fields["Situação Atual"], "26 - MANUTENÇÃO")
         self.source([self.row(odometer="-1", age="não informada")])
         fields = self.facts(self.history())
         self.assertEqual(fields["Odômetro"], "—")
