@@ -21,7 +21,7 @@
       animation: false,
       plugins: {legend: {labels: {color: color('--ink')}}},
       scales: {
-        x: {ticks: {color: color('--muted'), autoSkip: false, minRotation: 0, maxRotation: 0}, grid: {display: false}},
+        x: {ticks: {color: color('--muted')}, grid: {display: false}},
         y: {beginAtZero: true, ticks: {precision: 0, color: color('--muted')}, grid: {color: color('--line')}},
       },
     },
