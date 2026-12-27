@@ -22,7 +22,7 @@ from vehicles.models import Region
 from vehicles.segments import SEGMENT_LABELS
 from vehicles.technicians import UNASSIGNED_TECHNICIAN, supplier_technician_name
 
-WEEKDAYS = ("Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom")
+WEEKDAYS = ("Seg", "Ter", "Qua", "Qui", "Sex", "Sab", "Dom")
 
 
 def dates_between(start, end):
@@ -392,7 +392,9 @@ def supplier_evolution(user, params, week_start, month_start):
         ],
         "required_segments": [SEGMENT_LABELS[segment] for segment in sorted(required)],
         "week_chart": {
-            "labels": [day["date"].strftime("%d/%m") for day in week["days"]],
+            "labels": [
+                [day["date"].strftime("%d/%m"), day["weekday"]] for day in week["days"]
+            ],
             "added": [day["added"] for day in week["days"]],
             "removed": [day["removed"] for day in week["days"]],
         },
