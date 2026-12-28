@@ -13,6 +13,7 @@ from .board import supplier_board
 from .catalog import catalog_suppliers, search_catalog, supplier_identity
 from .evolution import supplier_evolution
 from .evolution_forms import EvolutionPeriodForm
+from .models import NPSImportBatch
 
 
 @login_required
@@ -63,7 +64,8 @@ def evolution(request):
 @login_required
 @permission_required("tracking.view_episode", raise_exception=True)
 def supplier_list(request):
-    qs = catalog_suppliers(request.user)
+    batch = NPSImportBatch.objects.first()
+    qs = catalog_suppliers(request.user, batch)
     q = request.GET.get("q", "").strip()
     qs = search_catalog(qs, q)
     if request.GET.get("region"):
@@ -79,11 +81,11 @@ def supplier_list(request):
         qs.order_by("-nps_plates", "nps_catalog__display_name", "tax_id"), 50
     ).get_page(request.GET.get("page"))
     for supplier in page.object_list:
-        supplier.catalog_identity = supplier_identity(supplier)
+        supplier.catalog_identity = supplier_identity(supplier, nps_only=True)
     return render(
         request,
         "suppliers/list.html",
-        {"suppliers": page, "page": page, "q": q},
+        {"suppliers": page, "page": page, "q": q, "nps_import_batch": batch},
     )
 
 

@@ -12,7 +12,7 @@ from django.shortcuts import redirect, render
 from django.utils import timezone
 from openpyxl import load_workbook
 
-from suppliers.models import NPSResponse, NPSSnapshot
+from suppliers.models import NPSImportBatch, NPSResponse, NPSSnapshot
 from suppliers.catalog import (
     catalog_columns,
     catalog_values,
@@ -267,6 +267,7 @@ def nps_import(request):
             touched = set()
             columns = catalog_columns(index)
             catalog_updates = {}
+            response_ids = set()
             candidates = _eligible_owners()
 
             with transaction.atomic():
@@ -357,7 +358,13 @@ def nps_import(request):
                         response.save(update_fields=["normalized_plate"])
                     inserted += int(created)
                     duplicates += int(not created)
+                    response_ids.add(response.pk)
                     touched.add((supplier.id, response_date.replace(day=1)))
+
+                if not response_ids:
+                    raise ValueError(
+                        "Nenhuma resposta válida no arquivo. A base anterior foi mantida."
+                    )
 
                 for supplier_id, period in touched:
                     qs = NPSResponse.objects.filter(
@@ -388,13 +395,18 @@ def nps_import(request):
                         },
                     )
 
-                save_catalog(catalog_updates, form.cleaned_data["file"].name)
+                batch = NPSImportBatch.objects.create(
+                    source_name=form.cleaned_data["file"].name[:255]
+                )
+                batch.responses.add(*response_ids)
+                save_catalog(catalog_updates, batch)
 
             messages.success(
                 request,
                 f"NPS processado. Novas respostas: {inserted}; duplicadas: {duplicates}; "
                 f"invalidas: {invalid}; fornecedores criados: {suppliers_created}; "
-                f"cadastros NPS atualizados: {len(catalog_updates)}.",
+                f"fornecedores no último arquivo: {len(catalog_updates)}. "
+                "A aba Fornecedores usa somente este arquivo; o histórico foi preservado.",
             )
             return redirect("suppliers:list")
         except Exception as exc:
@@ -409,6 +421,6 @@ def nps_import(request):
         {
             "form": form,
             "title": "Importar respostas de NPS",
-            "help": "Notas 0-6 são Detratores, 7-8 Neutros e 9-10 Promotores. O NPS mensal é calculado por CNPJ. Os fornecedores são acumulados na aba Fornecedores. Dados cadastrais ausentes no NPS são completados pelo cadastro do mesmo CNPJ. Placas conta as placas distintas informadas nas respostas de NPS.",
+            "help": "A aba Fornecedores usa somente o último arquivo NPS importado com respostas válidas, com uma linha por CNPJ. Placas conta as placas distintas desse arquivo; NPS e Respostas usam o último mês disponível de cada fornecedor no mesmo arquivo. Campos ausentes ficam sem informação. Notas 0-6 são Detratores, 7-8 Neutros e 9-10 Promotores. As visitas e os históricos anteriores são preservados. Arquivos vazios ou sem respostas válidas não substituem a base.",
         },
     )
