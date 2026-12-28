@@ -1,17 +1,16 @@
-"""NPS suppliers, supplemented by their existing registration when fields are missing."""
+"""Latest-file NPS list and identities used by existing supplier details."""
 
 import re
 from dataclasses import dataclass
+from decimal import Decimal, ROUND_HALF_UP
 
 from django.core.exceptions import ValidationError
-from django.db.models import Count, Exists, IntegerField, Max, OuterRef, Subquery, Value
-from django.db.models.functions import Coalesce
-from django.utils import timezone
+from django.db.models import F, Max
 
 from accounts.access import visible_suppliers
 from vehicles.filtering import complete_tax_id, search_text
 from vehicles.validators import normalize_plate
-from .models import NPSResponse, NPSSnapshot, SupplierNPSCatalog
+from .models import SupplierNPSCatalog
 
 FIELDS = {
     "display_name": (("fornecedor",), 180),
@@ -56,16 +55,43 @@ def normalized_nps_plate(value):
         return ""
 
 
-def save_catalog(records, source_name):
-    imported_at = timezone.now()
+def save_catalog(records, batch):
+    # Use the workbook membership, including responses already saved by older uploads.
+    plates = {}
+    periods = {}
+    for supplier_id, plate, response_date, score in (
+        batch.responses.order_by()
+        .values_list("supplier_id", "normalized_plate", "response_date", "score")
+        .iterator(chunk_size=1000)
+    ):
+        if plate:
+            plates.setdefault(supplier_id, set()).add(plate)
+        month = response_date.replace(day=1)
+        monthly = periods.setdefault(supplier_id, {})
+        counts = monthly.setdefault(month, [0, 0, 0])
+        counts[0] += 1
+        counts[1] += int(score >= 9)
+        counts[2] += int(score <= 6)
+
     for supplier_id, (_, values) in records.items():
-        # Missing optional columns keep earlier NPS values, never network/BI values.
+        month = max(periods[supplier_id])
+        total, promoters, detractors = periods[supplier_id][month]
+        nps = (Decimal(promoters - detractors) * 100 / Decimal(total)).quantize(
+            Decimal("0.01"), rounding=ROUND_HALF_UP
+        )
         SupplierNPSCatalog.objects.update_or_create(
             supplier_id=supplier_id,
             defaults={
+                # A missing column belongs to this file too: do not retain old values.
+                **dict.fromkeys(FIELDS, ""),
                 **values,
-                "source_name": source_name[:255],
-                "imported_at": imported_at,
+                "source_name": batch.source_name,
+                "imported_at": batch.imported_at,
+                "import_batch": batch,
+                "plate_count": len(plates.get(supplier_id, ())),
+                "latest_reference_period": month,
+                "latest_nps": nps,
+                "latest_nps_responses": total,
             },
         )
 
@@ -97,8 +123,19 @@ class SupplierIdentity:
     owner_name: str
 
 
-def supplier_identity(supplier):
+def supplier_identity(supplier, *, nps_only=False):
     catalog = getattr(supplier, "nps_catalog", None)
+    if nps_only:
+        name = _text(catalog.display_name) if catalog else ""
+        if not name or complete_tax_id(name) == supplier.tax_id:
+            name = supplier.tax_id
+        return SupplierIdentity(
+            display_name=name,
+            city=_text(catalog.city) if catalog else "",
+            state=_text(catalog.state) if catalog else "",
+            district=_text(catalog.district) if catalog else "",
+            owner_name=_text(catalog.owner_name) if catalog else "",
+        )
     district = _text(catalog.district) if catalog else ""
     if search_text(district).replace("-", "") == "semdistrito":
         district = ""
@@ -131,30 +168,19 @@ def supplier_identity(supplier):
     )
 
 
-def catalog_suppliers(user):
-    responses = NPSResponse.objects.filter(supplier_id=OuterRef("pk"))
-    plates = (
-        responses.exclude(normalized_plate="")
-        .order_by()
-        .values("supplier_id")
-        .annotate(total=Count("normalized_plate", distinct=True))
-        .values("total")[:1]
-    )
-    latest = NPSSnapshot.objects.filter(supplier_id=OuterRef("pk")).order_by(
-        "-reference_period"
-    )
-    return (
+def catalog_suppliers(user, batch):
+    suppliers = (
         visible_suppliers(user)
-        .filter(Exists(responses))
         .annotate(
-            nps_plates=Coalesce(
-                Subquery(plates), Value(0), output_field=IntegerField()
-            ),
+            nps_plates=F("nps_catalog__plate_count"),
             last_visit=Max("visits__visited_at"),
-            latest_nps=Subquery(latest.values("nps")[:1]),
-            latest_nps_responses=Subquery(latest.values("responses")[:1]),
+            latest_nps=F("nps_catalog__latest_nps"),
+            latest_nps_responses=F("nps_catalog__latest_nps_responses"),
         )
         .select_related("nps_catalog", "region", "owner")
+    )
+    return (
+        suppliers.filter(nps_catalog__import_batch=batch) if batch else suppliers.none()
     )
 
 
@@ -165,7 +191,7 @@ def search_catalog(suppliers, query):
     digits = re.sub(r"\D", "", query) if re.fullmatch(r"[0-9./\s-]+", query) else ""
     matching = []
     for supplier in suppliers.order_by().iterator(chunk_size=500):
-        identity = supplier_identity(supplier)
+        identity = supplier_identity(supplier, nps_only=True)
         values = (
             supplier.tax_id,
             identity.display_name,

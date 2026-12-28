@@ -1,14 +1,19 @@
 {% extends 'base.html' %}{% load nps_display %}
 {% block content %}
-<div class="page-head"><div><h1>Fornecedores</h1><p class="text-muted">Base acumulada das planilhas de NPS, unificada por CNPJ.</p></div><a class="btn btn-brand" href="{% url 'suppliers:visit_create' %}">+ Registrar visita</a></div>
+<div class="page-head"><div><h1>Fornecedores</h1><p class="text-muted">Somente os fornecedores do último arquivo importado de NPS, unificados por CNPJ.</p></div><a class="btn btn-brand" href="{% url 'suppliers:visit_create' %}">+ Registrar visita</a></div>
+{% if nps_import_batch %}
+<p class="small text-muted" data-nps-source>Base NPS atualizada em {{ nps_import_batch.imported_at|date:'d/m/Y - H:i' }}{% if can_administer_operafrota %} · {{ nps_import_batch.source_name }}{% endif %}.</p>
+{% else %}
+<div class="alert alert-info" role="status">Reimporte a última planilha de NPS para exibir somente os dados desse arquivo. As respostas e visitas anteriores estão preservadas.{% if can_administer_operafrota %} <a href="{% url 'operations:nps_import' %}">Importar respostas de NPS</a>{% endif %}</div>
+{% endif %}
 <form class="card card-body mb-3"><div class="input-group"><input class="form-control form-control-lg" aria-label="Pesquisar fornecedor, CNPJ, cidade ou distrito" name="q" value="{{ q }}" placeholder="Pesquisar fornecedor, CNPJ, cidade ou distrito"><button class="btn btn-brand">Pesquisar</button></div></form>
-<p class="small text-muted">{{ page.paginator.count }} fornecedor{{ page.paginator.count|pluralize:'es' }}. Placas conta as placas distintas das respostas de NPS. NPS e Respostas correspondem ao último mês disponível.</p>
+<p class="small text-muted">{{ page.paginator.count }} fornecedor{{ page.paginator.count|pluralize:'es' }}. Placas conta as placas distintas do último arquivo NPS. NPS e Respostas correspondem ao último mês disponível de cada fornecedor nesse arquivo. Última visita mantém o histórico registrado.</p>
 <div class="table-responsive card" tabindex="0" role="region" aria-label="Lista de fornecedores"><table class="table mb-0">
 <thead><tr><th scope="col">Fornecedor</th><th scope="col">CNPJ</th><th scope="col">Distrito</th><th scope="col">Responsável</th><th scope="col">Placas</th><th scope="col">NPS</th><th scope="col">Respostas</th><th scope="col">Última visita</th></tr></thead>
 <tbody>{% for s in suppliers %}<tr data-nps-supplier="{{ s.tax_id }}">
 <td><a href="{% url 'suppliers:detail' s.pk %}"><strong>{{ s.catalog_identity.display_name }}</strong></a><br><small>{{ s.catalog_identity.city|default:'-' }}{% if s.catalog_identity.state %}/{{ s.catalog_identity.state }}{% endif %}</small></td>
 <td>{{ s.tax_id }}</td><td>{{ s.catalog_identity.district|default:'-' }}</td><td>{{ s.catalog_identity.owner_name|default:'Sem responsável' }}</td>
 <td data-nps-plates>{{ s.nps_plates }}</td><td><strong>{{ s.latest_nps|nps_br }}</strong></td><td>{{ s.latest_nps_responses|default:0 }}</td><td>{{ s.last_visit|default:'Nunca' }}</td>
-</tr>{% empty %}<tr><td colspan="8" class="table-empty">Nenhum fornecedor encontrado nas planilhas de NPS para esta pesquisa.</td></tr>{% endfor %}</tbody></table></div>
+</tr>{% empty %}<tr><td colspan="8" class="table-empty">Nenhum fornecedor encontrado no último arquivo de NPS para esta pesquisa e carteira.</td></tr>{% endfor %}</tbody></table></div>
 <nav class="pagination-bar" aria-label="Paginação dos fornecedores">{% if page.has_previous %}<a href="?{{ request.GET.urlencode }}&page={{ page.previous_page_number }}">Anterior</a>{% endif %}<span>Página {{ page.number }} de {{ page.paginator.num_pages }}</span>{% if page.has_next %}<a href="?{{ request.GET.urlencode }}&page={{ page.next_page_number }}">Próxima</a>{% endif %}</nav>
 {% endblock %}

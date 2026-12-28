@@ -85,6 +85,15 @@ class NPSResponse(models.Model):
         return "Detrator"
 
 
+class NPSImportBatch(models.Model):
+    source_name = models.CharField(max_length=255)
+    imported_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    responses = models.ManyToManyField(NPSResponse, related_name="import_batches")
+
+    class Meta:
+        ordering = ["-imported_at", "-pk"]
+
+
 class SupplierNPSCatalog(models.Model):
     supplier = models.OneToOneField(
         "vehicles.Supplier", on_delete=models.PROTECT, related_name="nps_catalog"
@@ -96,3 +105,16 @@ class SupplierNPSCatalog(models.Model):
     owner_name = models.CharField(max_length=150, blank=True)
     source_name = models.CharField(max_length=255)
     imported_at = models.DateTimeField()
+    import_batch = models.ForeignKey(
+        NPSImportBatch,
+        on_delete=models.PROTECT,
+        related_name="catalog_entries",
+        null=True,
+        blank=True,
+    )
+    plate_count = models.PositiveIntegerField(default=0)
+    latest_reference_period = models.DateField(null=True, blank=True)
+    latest_nps = models.DecimalField(
+        max_digits=6, decimal_places=2, null=True, blank=True
+    )
+    latest_nps_responses = models.PositiveIntegerField(default=0)
