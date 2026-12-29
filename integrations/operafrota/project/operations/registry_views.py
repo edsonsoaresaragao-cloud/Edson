@@ -17,7 +17,8 @@ from openpyxl.utils import get_column_letter
 
 from accounts.roles import is_operafrota_admin
 from audits.models import AuditEvent
-from suppliers.models import SupplierTechnicianReference
+from suppliers.models import SupplierTechnicianReference, Technician, TechnicianAlias
+from suppliers.technician_directory import directory_revision, name_key, nde_regions
 from suppliers.registry import (
     STATES,
     filtered_registry,
@@ -56,13 +57,51 @@ def supplier_registry(request):
 @require_http_methods(["GET", "POST"])
 def supplier_reference_review(request, tax_id):
     row = reference_row(tax_id)
+    selected = (
+        row.reference.technician
+        if row.reference and row.reference.technician_id
+        else None
+    )
+    requested = request.GET.get("tecnico", "")
+    if requested.isascii() and requested.isdecimal() and len(requested) < 19:
+        selected = (
+            Technician.objects.select_related("origin_region")
+            .filter(pk=requested, origin_region__in=nde_regions())
+            .first()
+            or selected
+        )
+    region = (
+        selected.origin_region
+        if selected
+        else (
+            nde_regions().filter(code__in=row.regions).first()
+            if len(row.regions) == 1
+            else None
+        )
+    )
+    if not selected and region and row.technician:
+        alias = (
+            TechnicianAlias.objects.select_related("technician")
+            .filter(origin_region=region, name_key=name_key(row.technician))
+            .first()
+        )
+        selected = (
+            alias.technician
+            if alias
+            else Technician.objects.select_related("origin_region")
+            .filter(origin_region=region, name_key=name_key(row.technician))
+            .first()
+        )
+        if selected:
+            region = selected.origin_region
     form = SupplierReferenceForm(
-        request.POST or None,
+        request.POST if request.method == "POST" else None,
         initial={
-            "technician_name": row.technician
-            or (row.reference.technician_name if row.reference else ""),
+            "origin_region": region.pk if region else None,
+            "technician": selected.pk if selected else None,
             "reason": row.reference.reason if row.reference else "",
             "revision": row.revision,
+            "directory_revision": directory_revision(),
         },
     )
     if request.method == "POST" and form.is_valid():
@@ -70,9 +109,10 @@ def supplier_reference_review(request, tax_id):
             review_reference(
                 actor=request.user,
                 tax_id=tax_id,
-                name=form.cleaned_data["technician_name"],
+                technician=form.cleaned_data["technician"],
                 reason=form.cleaned_data["reason"],
                 revision=form.cleaned_data["revision"],
+                directory_version=form.cleaned_data["directory_revision"],
             )
         except ValidationError as exc:
             form.add_error(None, exc)
@@ -85,7 +125,7 @@ def supplier_reference_review(request, tax_id):
         else:
             messages.success(
                 request,
-                "Referência salva com auditoria. Os cadastros e carteiras originais foram preservados.",
+                "Técnico confirmado para este CNPJ em todo o OperaFrota. Fontes e carteiras de acesso preservadas.",
             )
             return redirect("operations:supplier_reference_review", tax_id=tax_id)
     history = []
@@ -119,7 +159,15 @@ def supplier_reference_review(request, tax_id):
     return render(
         request,
         "operations/supplier_reference_review.html",
-        {"row": row, "form": form, "history": history},
+        {
+            "row": row,
+            "form": form,
+            "history": history,
+            "technician_options": [
+                {"value": str(t.pk), "text": t.name, "nde": str(t.origin_region_id)}
+                for t in form.fields["technician"].queryset
+            ],
+        },
     )
 
 
@@ -145,6 +193,8 @@ def supplier_registry_export(request):
             "Última decisão",
             "Revisado por",
             "Motivo",
+            "NDE de origem do técnico confirmado",
+            "ID técnico confirmado",
         ]
     )
     sources.append(
@@ -189,6 +239,8 @@ def supplier_registry_export(request):
                 ref.technician_name if ref else "",
                 reviewer,
                 ref.reason if ref else "",
+                ref.technician.origin_region.code if ref and ref.technician_id else "",
+                str(ref.technician_id) if ref and ref.technician_id else "",
             ],
         )
         for source in row.sources:
@@ -215,9 +267,10 @@ def supplier_registry_export(request):
         "Consulta ao cadastro do OperaFrota no momento do download. Um registro por CNPJ normalizado.",
         "Grafias que diferem apenas em maiúsculas, acentos ou espaços são agrupadas, sem editar as fontes.",
         "Revisões do administrador são separadas dos cadastros originais e não transferem carteiras nem permissões.",
+        "O técnico confirmado no cadastro por NDE é herdado por CNPJ nas telas, filtros e relatórios do OperaFrota.",
         "Vínculos manuais ativos têm prioridade; em seguida, vínculo ativo único; conflitos sem decisão ficam pendentes.",
         "NPS anterior/legado é informativo. O nome Giancarlo Nunes importado sem vínculo exige validação porque também é padrão do código.",
-        "Mudanças nas fontes depois da revisão sinalizam uma nova revisão pendente, preservando a decisão anterior.",
+        "Mudanças nas fontes sinalizam revisão pendente e preservam a referência confirmada. Editar um técnico atualiza os CNPJs vinculados.",
     ]:
         append_text(rules, [value])
     for sheet in workbook:

@@ -13,6 +13,7 @@ from django.utils import timezone
 from openpyxl import load_workbook
 
 from suppliers.models import NPSImportBatch, NPSResponse, NPSSnapshot
+from suppliers.technician_directory import sync_technicians
 from suppliers.catalog import (
     catalog_columns,
     catalog_values,
@@ -220,6 +221,7 @@ def network_import(request):
                     supplier.save()
                     created += int(is_new)
                     updated += int(not is_new)
+                sync_technicians()
 
             messages.success(
                 request,
@@ -400,6 +402,7 @@ def nps_import(request):
                 )
                 batch.responses.add(*response_ids)
                 save_catalog(catalog_updates, batch)
+                sync_technicians()
 
             messages.success(
                 request,

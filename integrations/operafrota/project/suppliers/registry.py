@@ -13,9 +13,10 @@ from django.http import Http404
 from accounts.roles import is_operafrota_admin
 from audits.models import AuditEvent
 from corporate_access.security import is_verified
-from vehicles.filtering import complete_tax_id, search_text
+from vehicles.filtering import complete_tax_id
 from vehicles.models import Supplier
-from .models import NPSImportBatch, SupplierTechnicianReference
+from .models import NPSImportBatch, SupplierTechnicianReference, Technician
+from .technician_directory import clean_name, name_key, nde_regions, directory_revision
 
 STATES = {
     "unique": "Técnico único",
@@ -29,14 +30,6 @@ STATES = {
     "invalid": "CNPJ inválido — conferir",
 }
 PENDING_STATES = {"conflict", "missing", "default", "stale", "inactive", "invalid"}
-
-
-def clean_name(value):
-    return " ".join(str(value or "").split())
-
-
-def name_key(value):
-    return search_text(clean_name(value)).casefold()
 
 
 def _digest(value):
@@ -219,6 +212,12 @@ def _group_row(tax_id, members, reference, latest_batch_id):
                     "reason": reference.reason,
                     "by": reference.reviewed_by_id,
                     "at": reference.reviewed_at.isoformat(),
+                    "technician_id": reference.technician_id,
+                    "directory_version": (
+                        reference.technician.updated_at.isoformat()
+                        if reference.technician_id
+                        else None
+                    ),
                 }
             ),
         }
@@ -232,7 +231,13 @@ def _group_row(tax_id, members, reference, latest_batch_id):
     if not reviewable:
         state = "invalid"
     elif reference:
-        if reference.source_fingerprint != fingerprint:
+        if reference.technician_id:
+            technician = reference.technician.name
+            origin = f"Base única · {reference.technician.origin_region.code}"
+            state = (
+                "stale" if reference.source_fingerprint != fingerprint else "reviewed"
+            )
+        elif reference.source_fingerprint != fingerprint:
             state = "stale"
         else:
             state, technician, origin = (
@@ -292,7 +297,9 @@ def registry_rows():
     batch_id = NPSImportBatch.objects.values_list("pk", flat=True).first()
     references = {
         r.tax_id: r
-        for r in SupplierTechnicianReference.objects.select_related("reviewed_by").only(
+        for r in SupplierTechnicianReference.objects.select_related(
+            "reviewed_by", "technician__origin_region"
+        ).only(
             "id",
             "tax_id",
             "technician_name",
@@ -304,6 +311,13 @@ def registry_rows():
             "reviewed_by__first_name",
             "reviewed_by__last_name",
             "reviewed_by__username",
+            "technician_id",
+            "technician__id",
+            "technician__name",
+            "technician__updated_at",
+            "technician__origin_region_id",
+            "technician__origin_region__id",
+            "technician__origin_region__code",
         )
     }
     groups = defaultdict(list)
@@ -388,7 +402,7 @@ def reference_row(tax_id, rows=None):
 
 
 @transaction.atomic
-def review_reference(*, actor, tax_id, name, reason, revision):
+def review_reference(*, actor, tax_id, technician, reason, revision, directory_version):
     if not is_operafrota_admin(actor) or not is_verified(actor):
         raise PermissionDenied
     row = reference_row(tax_id)
@@ -402,21 +416,35 @@ def review_reference(*, actor, tax_id, name, reason, revision):
         raise ValidationError(
             "As fontes ou a revisão mudaram. Atualize as fontes antes de salvar."
         )
-    name, reason = clean_name(name), clean_name(reason)
-    if not 2 <= len(name) <= 150 or name_key(name) in {
-        "sem responsavel",
-        "sem tecnico",
-        "nao informado",
-        "nao informada",
-    }:
+    if directory_version != directory_revision():
         raise ValidationError(
-            "Informe o nome de um técnico confirmado, com 2 a 150 caracteres."
+            "O cadastro de técnicos mudou. Atualize as fontes antes de salvar."
         )
+    # Re-read under lock: an edited NDE/name must not be silently confirmed from an old form.
+    selected = (
+        Technician.objects.select_for_update()
+        .select_related("origin_region")
+        .get(pk=technician.pk)
+    )
+    if selected.updated_at != technician.updated_at:
+        raise ValidationError(
+            "O técnico foi editado. Atualize as fontes antes de confirmar."
+        )
+    if not nde_regions().filter(pk=selected.origin_region_id).exists():
+        raise ValidationError("Selecione um técnico com NDE de origem válido e ativo.")
+    name, reason = selected.name, clean_name(reason)
     if not 5 <= len(reason) <= 500:
         raise ValidationError("Registre o motivo da revisão, com 5 a 500 caracteres.")
     before = {
         "tax_id": tax_id,
         "technician_name": row.reference.technician_name if row.reference else "",
+        "technician_id": row.reference.technician_id if row.reference else None,
+        "current_technician_name": row.technician,
+        "nde": (
+            row.reference.technician.origin_region.code
+            if row.reference and row.reference.technician_id
+            else ""
+        ),
         "supplier_ids": list(row.member_ids),
         "sources": [
             {
@@ -438,6 +466,7 @@ def review_reference(*, actor, tax_id, name, reason, revision):
         tax_id=tax_id,
         defaults={
             "technician_name": name,
+            "technician": selected,
             "reason": reason,
             "reviewed_by": actor,
             "source_fingerprint": row.fingerprint,
@@ -451,6 +480,8 @@ def review_reference(*, actor, tax_id, name, reason, revision):
         {
             "tax_id": tax_id,
             "technician_name": name,
+            "technician_id": selected.pk,
+            "nde": selected.origin_region.code,
             "reason": reason,
             "original_records_preserved": True,
             "portfolios_unchanged": True,

@@ -194,6 +194,7 @@ def export_csv(request):
             "Dias BI",
             "Segmento",
             "Monitoramento",
+            "Técnico",
         ]
     )
     for e in filtered(request):
@@ -207,6 +208,11 @@ def export_csv(request):
                 e.bi_idle_days,
                 e.vehicle.get_segment_display(),
                 monitoring_state(e),
+                (
+                    "'" + e.technician_name
+                    if e.technician_name.lstrip().startswith(("=", "+", "-", "@"))
+                    else e.technician_name
+                ),
             ]
         )
     return resp

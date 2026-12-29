@@ -5,7 +5,11 @@ from django.shortcuts import render, get_object_or_404, redirect
 from django.contrib import messages
 from vehicles.models import Supplier
 from vehicles.filtering import FILTER_KEYS, operation_filter_context, parameter_query
-from vehicles.technicians import supplier_technician_name, with_technician_names
+from vehicles.technicians import (
+    supplier_technician_name,
+    with_technician_names,
+    with_supplier_technicians,
+)
 from tracking.models import Episode
 from .forms import VisitForm, SupplierOwnerForm
 from accounts.access import visible_episodes, visible_suppliers
@@ -93,7 +97,7 @@ def supplier_list(request):
 @permission_required("tracking.view_episode", raise_exception=True)
 def detail(request, pk):
     s = get_object_or_404(
-        visible_suppliers(request.user).select_related(
+        with_supplier_technicians(visible_suppliers(request.user)).select_related(
             "nps_catalog", "region", "owner"
         ),
         pk=pk,

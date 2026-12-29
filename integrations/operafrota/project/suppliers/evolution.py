@@ -20,7 +20,11 @@ from vehicles.filtering import (
 )
 from vehicles.models import Region
 from vehicles.segments import SEGMENT_LABELS
-from vehicles.technicians import UNASSIGNED_TECHNICIAN, supplier_technician_name
+from vehicles.technicians import (
+    UNASSIGNED_TECHNICIAN,
+    supplier_technician_name,
+    with_supplier_technicians,
+)
 
 WEEKDAYS = ("Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom")
 
@@ -165,7 +169,9 @@ def supplier_evolution(user, params, week_start, month_start):
     selected = filter_selections(params)
     suppliers = {
         supplier.pk: supplier
-        for supplier in visible_suppliers(user).select_related("owner", "region")
+        for supplier in with_supplier_technicians(
+            visible_suppliers(user)
+        ).select_related("owner", "region")
     }
     technicians = {
         pk: supplier_technician_name(supplier) for pk, supplier in suppliers.items()

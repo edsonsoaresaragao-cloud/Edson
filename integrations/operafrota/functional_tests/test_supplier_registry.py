@@ -16,8 +16,10 @@ from suppliers.models import (
     NPSImportBatch,
     SupplierNPSCatalog,
     SupplierTechnicianReference,
+    Technician,
 )
 from suppliers.registry import registry_rows, reference_row
+from suppliers.technician_directory import directory_revision, name_key, MISSING_NAMES
 from tracking.models import Episode, Stage, Status
 from vehicles.models import Region, Supplier, Vehicle
 from . import test_operations as fixtures
@@ -76,10 +78,19 @@ class SupplierRegistryTests(TestCase):
         revision=None,
         client=None,
     ):
+        technician = None
+        if name_key(name) not in MISSING_NAMES and len(name) >= 2:
+            technician, _ = Technician.objects.get_or_create(
+                name_key=name_key(name),
+                origin_region=self.region,
+                defaults={"name": name},
+            )
         return (client or self.client).post(
             self.review_url(tax),
             {
-                "technician_name": name,
+                "technician": technician.pk if technician else "",
+                "origin_region": self.region.pk,
+                "directory_revision": directory_revision(),
                 "reason": reason,
                 "revision": (
                     reference_row(tax).revision if revision is None else revision
@@ -298,7 +309,7 @@ class SupplierRegistryTests(TestCase):
         row = reference_row(TAX)
         self.assertEqual(row.state, "stale")
         self.assertEqual(row.reference.technician_name, "João da Silva")
-        self.assertEqual(row.technician, "")
+        self.assertEqual(row.technician, "João da Silva")
         response = self.post_review(name="Não sobrescrever", revision=old_revision)
         self.assertContains(response, "As fontes ou a revisão mudaram")
         self.assertEqual(AuditEvent.objects.count(), 1)

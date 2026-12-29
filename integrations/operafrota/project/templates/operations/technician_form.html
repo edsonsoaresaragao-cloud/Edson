@@ -1,0 +1,11 @@
+{% extends 'base.html' %}{% load static %}
+{% block title %}{% if technician %}Editar{% else %}Cadastrar{% endif %} técnico | OperaFrota{% endblock %}
+{% block extra_styles %}<link rel="stylesheet" href="{% static 'css/supplier-registry.css' %}">{% endblock %}
+{% block content %}
+<div class="page-head"><div><p class="eyebrow">ADMINISTRAÇÃO / TÉCNICOS POR NDE</p><h1>{% if technician %}Editar técnico{% else %}Cadastrar técnico{% endif %}</h1><p class="text-muted">Nome e NDE de origem da referência usada pelos fornecedores.</p></div><a class="btn btn-outline-secondary" href="{{ directory_url }}">Voltar aos técnicos</a></div>
+<section class="card card-body registry-review-form technician-form">
+{% if technician %}<p class="registry-notice">{{ supplier_count }} CNPJ{{ supplier_count|pluralize }} confirmado{{ supplier_count|pluralize }} herda{{ supplier_count|pluralize:'m' }} este cadastro. Ao salvar, o nome e o NDE de origem serão atualizados nas referências vinculadas.</p>{% endif %}
+<form method="post">{% csrf_token %}{{ form.non_field_errors }}{% for field in form.hidden_fields %}{{ field }}{{ field.errors }}{% endfor %}{% for field in form.visible_fields %}<div class="mb-3"><label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{{ field.errors }}</div>{% endfor %}<div class="registry-actions"><button class="btn btn-brand">Salvar técnico</button><a class="btn btn-outline-secondary" href="{{ directory_url }}">Cancelar</a></div></form>
+<p class="small text-muted mt-3 mb-0">A edição fica registrada na auditoria e mantém os nomes das fontes originais. As regiões operacionais dos fornecedores e as permissões de acesso são preservadas.</p>
+</section>
+{% endblock %}

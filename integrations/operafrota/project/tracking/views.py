@@ -10,6 +10,7 @@ from .forms import EpisodeForm, UpdateForm, CloseForm
 from .models import Episode, UpdatePhoto
 from .services import register_update, close_episode, reopen_episode
 from accounts.access import visible_episodes, visible_suppliers
+from vehicles.technicians import with_technician_names
 from .navigation import episode_navigation
 from .vehicle_details import rac_vehicle_details
 from .deliveries import confirm_delivery, with_delivery_flags
@@ -44,9 +45,8 @@ def episode_create(request):
 @permission_required("tracking.view_episode", raise_exception=True)
 def episode_detail(request, pk):
     e = get_object_or_404(
-        with_delivery_flags(visible_episodes(request.user)).select_related(
-            "vehicle", "supplier", "status", "assigned_to"
-        ),
+        with_delivery_flags(with_technician_names(visible_episodes(request.user)))
+        .select_related("vehicle", "supplier", "status", "assigned_to"),
         pk=pk,
     )
     order = "asc" if request.GET.get("ordem") == "asc" else "desc"

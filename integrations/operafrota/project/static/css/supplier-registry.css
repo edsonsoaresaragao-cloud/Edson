@@ -17,6 +17,10 @@
 .registry-source p { overflow-wrap: anywhere; }
 .registry-raw-name { white-space: pre-wrap; }
 .registry-review-form .errorlist { padding-left: 18px; color: var(--danger); }
+.technician-form { max-width: 720px; }
+.technician-table { min-width: 660px; }
+.registry-review-form .filter-field .ts-wrapper { font-size: 13px; }
+.registry-review-form .registry-actions > a { overflow-wrap: anywhere; }
 @media (max-width: 900px) {
   .registry-filters { grid-template-columns: minmax(0, 1fr); }
   .registry-review-grid { grid-template-columns: minmax(0, 1fr); }
