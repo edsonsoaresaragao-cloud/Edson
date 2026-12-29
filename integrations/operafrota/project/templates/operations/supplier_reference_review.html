@@ -1,0 +1,22 @@
+{% extends 'base.html' %}{% load static %}
+{% block title %}Revisar referência por CNPJ | OperaFrota{% endblock %}
+{% block extra_styles %}<link rel="stylesheet" href="{% static 'css/supplier-registry.css' %}">{% endblock %}
+{% block content %}
+<div class="page-head"><div><p class="eyebrow">ADMINISTRAÇÃO / BASE ÚNICA</p><h1>{{ row.name }}</h1><p class="text-muted">CNPJ {{ row.tax_display }} · {{ row.status_label }}</p></div><a class="btn btn-outline-secondary" href="{% url 'operations:supplier_registry' %}">Voltar à base única</a></div>
+<div class="registry-review-grid">
+  <section class="card card-body registry-review-form" aria-labelledby="reference-title">
+    <h2 class="h5" id="reference-title">Técnico de referência desta base</h2>
+    <p>{% if row.technician %}<strong data-reference-name>{{ row.technician }}</strong>{% else %}<strong data-reference-name>Pendente de revisão</strong>{% endif %}</p>
+    {% if row.reference %}<div class="registry-last-review"><p class="small mb-1">Última decisão: <strong>{{ row.reference.technician_name }}</strong></p><p class="small text-muted mb-1">{{ row.reference.reviewed_by.get_full_name|default:row.reference.reviewed_by.username }} · {{ row.reference.reviewed_at|date:'d/m/Y - H:i' }}</p><p class="small mb-0">{{ row.reference.reason }}</p></div>{% endif %}
+    {% if row.state == 'stale' %}<p class="registry-notice" role="status">As fontes mudaram desde a última decisão. Confira os nomes e registre uma nova revisão.</p>{% endif %}
+    <form method="post">{% csrf_token %}{{ form.non_field_errors }}{{ form.revision }}{% for field in form.visible_fields %}<div class="mb-3"><label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{{ field.errors }}</div>{% endfor %}<div class="registry-actions"><button class="btn btn-brand" type="submit">Salvar referência</button><a class="btn btn-outline-secondary" href="{% url 'operations:supplier_reference_review' row.tax_id %}">Atualizar fontes</a></div></form>
+    <p class="small text-muted mt-3 mb-0">Esta correção fica separada dos cadastros originais e é registrada na auditoria. Não altera responsáveis operacionais, carteiras, permissões ou históricos.</p>
+  </section>
+  <section class="card card-body" aria-labelledby="reference-sources-title">
+    <h2 class="h5" id="reference-sources-title">Origem dos nomes encontrados</h2>
+    <p class="small text-muted">Cadastros originais: {{ row.member_ids|join:', ' }}. Consulte a planilha ou o responsável antes de confirmar nomes diferentes.</p>
+    {% for candidate in row.candidates %}<article class="registry-source-group"><h3 class="h6">{{ candidate.name }}</h3>{% for source in candidate.sources %}<div class="registry-source"><strong>{{ source.label }}</strong><p class="small mb-1">Nome considerado: {{ source.name }}</p><p class="small text-muted mb-1">Grafia na fonte: <span class="registry-raw-name">{{ source.spelling }}</span></p><p class="small text-muted mb-0">Cadastro {{ source.supplier_id }}{% if source.owner_id %} · Usuário {{ source.owner_id }}{% endif %}{% if source.file %} · Arquivo: {{ source.file }}{% endif %}{% if source.seen_at %} · {{ source.seen_at|date:'d/m/Y - H:i' }}{% endif %}{% if source.kind == 'owner' and not source.active %} · Usuário inativo{% endif %}{% if not source.considered %} · Referência histórica, não usada na decisão automática{% endif %}</p></div>{% endfor %}</article>{% empty %}<p class="text-muted">Nenhuma fonte informou um nome. Registre um técnico somente após confirmar a responsabilidade.</p>{% endfor %}
+  </section>
+</div>
+{% if history %}<details class="card card-body mt-3 registry-policy"><summary>Histórico de revisões desta referência</summary>{% for event in history %}<article class="registry-source-group"><strong>{{ event.after.technician_name }}</strong><p class="small text-muted mb-1">{{ event.created_at|date:'d/m/Y - H:i' }} · {{ event.actor_name }}</p><p class="mb-0">{{ event.after.reason }}</p></article>{% endfor %}</details>{% endif %}
+{% endblock %}

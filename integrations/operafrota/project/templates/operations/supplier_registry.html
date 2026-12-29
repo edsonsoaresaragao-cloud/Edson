@@ -1,0 +1,33 @@
+{% extends 'base.html' %}{% load static %}
+{% block title %}Base única de fornecedores | OperaFrota{% endblock %}
+{% block extra_styles %}<link rel="stylesheet" href="{% static 'css/supplier-registry.css' %}">{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><p class="eyebrow">ADMINISTRAÇÃO / REFERÊNCIA POR CNPJ</p><h1>Base única de fornecedores</h1><p class="text-muted">Um registro por CNPJ, com o técnico de referência e a origem de cada nome.</p></div>
+  <div class="registry-actions"><a class="btn btn-brand" href="{% url 'operations:supplier_registry_export' %}?{{ export_query }}">Baixar Excel</a><a class="btn btn-outline-secondary" href="{% url 'operations:admin_center' %}">Administração</a></div>
+</div>
+<details class="card card-body mb-3 registry-policy"><summary>Como esta base é consolidada</summary><p>Esta consulta usa os cadastros e as importações existentes no OperaFrota. Grafias que diferem apenas em maiúsculas, acentos ou espaços são agrupadas. Nomes diferentes ficam visíveis nas fontes para conferência.</p><p>As revisões são salvas separadamente, com motivo e autor. Os cadastros, históricos e arquivos originais são preservados. Este ajuste não transfere carteiras nem concede permissões. Para mudar o responsável operacional, use “Alterar responsável” nos detalhes do fornecedor.</p><p class="mb-0">Vínculos ativos definidos manualmente têm prioridade. O NPS anterior/legado é informativo. O nome importado “Giancarlo Nunes” exige validação porque também pode vir de um padrão do código.</p></details>
+<form class="card card-body mb-3 registry-filters" method="get">
+  <div><label class="form-label" for="registry-search">Fornecedor, CNPJ, técnico ou região</label><input class="form-control" id="registry-search" name="q" value="{{ q }}" placeholder="Pesquisar na base única"></div>
+  <div><label class="form-label" for="registry-state">Situação</label><select class="form-select" id="registry-state" name="status"><option value="">Todas as situações</option>{% for value, label in states.items %}<option value="{{ value }}" {% if status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+  <div class="registry-actions"><button class="btn btn-brand">Pesquisar</button><a class="btn btn-outline-secondary" href="{% url 'operations:supplier_registry' %}">Limpar</a></div>
+</form>
+<div class="registry-summary" role="status" aria-label="Resumo da base pesquisada">
+  <article class="card stat-card is-featured"><small>Registros na pesquisa</small><b data-registry-total>{{ total }}</b></article>
+  <article class="card stat-card"><small>Com referência definida</small><b>{{ resolved }}</b></article>
+  <article class="card stat-card"><small>Para conferir</small><b>{{ pending }}</b></article>
+  <article class="card stat-card"><small>CNPJs com grafias unificadas</small><b>{{ aliases }}</b></article>
+</div>
+<p class="small text-muted">{{ page.paginator.count }} registro{{ page.paginator.count|pluralize }} após o filtro de situação. Dados consultados do banco do OperaFrota ao abrir esta página. A exportação respeita a mesma pesquisa.</p>
+<div class="card table-responsive" tabindex="0" role="region" aria-label="Base única por CNPJ">
+<table class="table registry-table mb-0"><thead><tr><th scope="col">Fornecedor / CNPJ</th><th scope="col">Técnico de referência</th><th scope="col">Situação</th><th scope="col">Nomes encontrados nas fontes</th><th scope="col">Conferência</th></tr></thead><tbody>
+{% for row in page %}<tr data-registry-cnpj="{{ row.tax_id }}">
+  <th scope="row">{{ row.name }}<small class="d-block text-muted">{{ row.tax_display }}</small>{% if row.regions %}<small class="d-block text-muted">{{ row.regions|join:' · ' }}</small>{% endif %}{% if row.archived %}<small class="d-block text-muted">Arquivado no cadastro original</small>{% endif %}{% if row.member_ids|length > 1 %}<small class="d-block text-muted">{{ row.member_ids|length }} cadastros originais consolidados</small>{% endif %}</th>
+  <td>{% if row.technician %}<strong data-registry-technician>{{ row.technician }}</strong><small class="d-block text-muted">{{ row.origin }}</small>{% else %}<span class="text-muted" data-registry-technician>Pendente de revisão</span>{% endif %}</td>
+  <td><span class="registry-state {% if row.pending %}is-pending{% endif %}">{{ row.status_label }}</span>{% if row.aliases %}<small class="d-block text-muted mt-1">Variações de grafia agrupadas: {{ row.aliases }}</small>{% endif %}</td>
+  <td>{% for candidate in row.candidates %}<div class="registry-candidate">{{ candidate.name }}{% if not candidate.considered %}<small class="text-muted"> · histórico informativo</small>{% endif %}</div>{% empty %}<span class="text-muted">Nenhuma fonte informou um técnico.</span>{% endfor %}</td>
+  <td>{% if row.reviewable %}<a class="btn btn-sm btn-outline-success" href="{% url 'operations:supplier_reference_review' row.tax_id %}">Ver fontes e revisar<span class="visually-hidden"> {{ row.tax_display }}</span></a>{% else %}<span class="text-muted">Conferir CNPJ no cadastro original.</span>{% endif %}</td>
+</tr>{% empty %}<tr><td colspan="5" class="table-empty">Nenhum fornecedor encontrado para esta pesquisa.</td></tr>{% endfor %}
+</tbody></table></div>
+<nav class="pagination-bar" aria-label="Paginação da base única">{% if page.has_previous %}<a href="?{{ export_query }}&amp;page={{ page.previous_page_number }}">Anterior</a>{% endif %}<span>Página {{ page.number }} de {{ page.paginator.num_pages }}</span>{% if page.has_next %}<a href="?{{ export_query }}&amp;page={{ page.next_page_number }}">Próxima</a>{% endif %}</nav>
+{% endblock %}

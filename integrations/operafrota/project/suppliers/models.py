@@ -1,5 +1,6 @@
 from django.conf import settings
 from django.db import models
+from django.core.validators import RegexValidator
 
 
 class SupplierVisit(models.Model):
@@ -118,3 +119,23 @@ class SupplierNPSCatalog(models.Model):
         max_digits=6, decimal_places=2, null=True, blank=True
     )
     latest_nps_responses = models.PositiveIntegerField(default=0)
+
+
+class SupplierTechnicianReference(models.Model):
+    tax_id = models.CharField(
+        max_length=14,
+        unique=True,
+        validators=[RegexValidator(r"^[0-9]{14}$", "Informe um CNPJ de 14 dígitos.")],
+    )
+    technician_name = models.CharField(max_length=150)
+    reason = models.CharField(max_length=500)
+    source_fingerprint = models.CharField(max_length=64)
+    reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="supplier_reference_reviews",
+    )
+    reviewed_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["tax_id"]

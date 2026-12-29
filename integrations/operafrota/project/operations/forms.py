@@ -11,3 +11,21 @@ class WorkbookUploadForm(forms.Form):
         if f.size > 20 * 1024 * 1024:
             raise forms.ValidationError("Arquivo excede 20 MB.")
         return f
+
+
+class SupplierReferenceForm(forms.Form):
+    technician_name = forms.CharField(
+        label="Técnico confirmado para esta base", min_length=2, max_length=150
+    )
+    reason = forms.CharField(
+        label="Motivo e fonte da confirmação",
+        min_length=5,
+        max_length=500,
+        widget=forms.Textarea(attrs={"rows": 3}),
+    )
+    revision = forms.CharField(widget=forms.HiddenInput)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for field in self.fields.values():
+            field.widget.attrs["class"] = "form-control"
