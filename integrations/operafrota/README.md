@@ -59,6 +59,14 @@ O middleware exige login e e-mail confirmado antes de executar as views originai
 
 ## Código e dados
 
+**Administração → Base única de fornecedores** abre `/operafrota/administracao/base-unica/`. A consulta central usa os cadastros e importações do próprio OperaFrota, sem publicar cópias SQLite ou carregar dados privados no código. Agrupa CNPJs com e sem máscara, inclui cadastros arquivados identificados e mantém uma linha por CNPJ. CNPJs inválidos ficam sinalizados para conferência. Pesquisa por fornecedor/CNPJ/técnico/região, filtro de situação, paginação e exportação Excel usam a mesma consolidação.
+
+Nomes que diferem apenas em espaços, maiúsculas ou acentos são agrupados na consulta. Os valores originais continuam visíveis nas fontes. Vínculos manuais ativos têm prioridade; depois vem um vínculo ativo único. Contas distintas com o mesmo nome não são fundidas. Sem vínculo, nomes diferentes entre rede e o último NPS ficam pendentes. O NPS anterior/legado é somente informativo, nomes ausentes ficam pendentes e o nome importado Giancarlo Nunes exige validação por também ser usado como padrão no código.
+
+O administrador confirmado pode revisar o técnico de referência por CNPJ, informando motivo e fonte da confirmação. A migration aditiva `suppliers.0005_technician_reference` cria um registro separado e único por CNPJ; os fornecedores, usuários, responsáveis operacionais, arquivos importados, históricos e carteiras não são alterados. A revisão registra autor, data, motivo e origens na auditoria. Dados modificados desde a abertura do formulário impedem sobrescrever uma decisão mais recente. Mudanças nos nomes ou vínculos das fontes tornam a referência pendente de nova revisão e preservam a decisão anterior. Esta base é uma referência administrativa; a transferência de carteira continua no fluxo de **Alterar responsável**.
+
+Listagem, revisão e Excel exigem o perfil ADMINISTRADOR ou superusuário, conta ativa e e-mail confirmado; permissões individuais e GESTOR não liberam o acesso. Escritas usam POST com CSRF e transação. O Excel contém a referência e as fontes, mantém CNPJs como texto e nomes começando com sinais como `=` como texto literal.
+
 `corporate_access/` acrescenta identidades verificadas, desafios por e-mail e limites de tentativas. `edson_config/` aplica a configuração de produção sobre `project/config`. A integração usa Django 5.2 LTS. As migrations do acesso são aditivas e não substituem tabelas do sistema original.
 
 Os links recebidos foram adaptados para o prefixo `/operafrota/`, inclusive login e logout antigos. Bootstrap 5.3.3 e Chart.js 4.4.7 são servidos localmente, com suas licenças em `project/static/vendor/`. As telas não dependem de CDNs. As tabelas do painel e do fornecedor permitem rolagem no celular e acesso pelo teclado.
