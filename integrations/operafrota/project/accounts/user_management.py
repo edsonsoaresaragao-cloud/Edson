@@ -1,15 +1,19 @@
 """Account safeguards shared by the user editor and deletion confirmation."""
 
-from django.contrib.admin.models import LogEntry
+import uuid
+
 from django.contrib.auth.models import User
-from django.db.models import Q
+from django.utils import timezone
 
 from audits.models import AuditEvent
-from imports_app.models import ImportJob
-from suppliers.models import SupplierVisit
-from tracking.models import Episode, Update, UpdatePhoto
-from vehicles.models import Supplier
-from .roles import active_administrators, is_operafrota_admin
+from corporate_access.models import CorporateIdentity, MailChallenge
+from .models import UserProfile
+from .roles import ADMINISTRATOR_GROUP, active_administrators, is_operafrota_admin
+
+
+def manageable_users():
+    archived = UserProfile.objects.filter(access_deleted_at__isnull=False)
+    return User.objects.exclude(pk__in=archived.values("user_id"))
 
 
 def status_block_reason(actor, user, active):
@@ -36,28 +40,56 @@ def status_block_reason(actor, user, active):
 def deletion_block_reason(actor, user):
     if actor.pk == user.pk:
         return "Você não pode excluir sua própria conta."
-    if reason := status_block_reason(actor, user, False):
-        return reason.replace("desativar", "excluir")
-    # Include archived records: deleting a user must not erase authorship or
-    # silently remove workshop/episode assignments through SET_NULL relations.
-    records = [
-        Episode.all_objects.filter(Q(created_by=user) | Q(assigned_to=user)),
-        Supplier.all_objects.filter(owner=user),
-        Update.objects.filter(
-            Q(author=user) | Q(assignee_before=user) | Q(assignee_after=user)
-        ),
-        UpdatePhoto.objects.filter(uploaded_by=user),
-        SupplierVisit.objects.filter(visited_by=user),
-        ImportJob.objects.filter(user=user),
-        AuditEvent.objects.filter(user=user),
-        LogEntry.objects.filter(user=user),
-    ]
-    if any(query.exists() for query in records):
-        return (
-            "Este usuário possui histórico ou carteira vinculada. "
-            "Desative o acesso em Editar para preservar os registros."
-        )
+    if user.is_superuser or any(
+        group.name == ADMINISTRATOR_GROUP for group in user.groups.all()
+    ):
+        return "Contas de administrador são protegidas e não podem ser excluídas."
     return ""
+
+
+def delete_access(actor, user):
+    """Called inside the deletion transaction with the target user row locked."""
+    before = user_snapshot(user)
+    now = timezone.now()
+    profile, _ = UserProfile.objects.get_or_create(user=user)
+    profile.access_deleted_at = now
+    profile.save(update_fields=["access_deleted_at"])
+
+    # Retain the user PK and display name for all historical and assignment FKs.
+    if not user.get_full_name().strip():
+        user.first_name = user.username
+    user.username = f"excluido_{user.pk}_{uuid.uuid4().hex}"
+    user.email = ""
+    user.is_active = False
+    user.is_staff = False
+    user.set_unusable_password()
+    user.save(
+        update_fields=[
+            "username",
+            "first_name",
+            "email",
+            "is_active",
+            "is_staff",
+            "password",
+        ]
+    )
+    user.groups.clear()
+    user.user_permissions.clear()
+    CorporateIdentity.objects.filter(user=user).update(
+        email=f"{user.username}@deleted.invalid", verified_at=None
+    )
+    MailChallenge.objects.filter(user=user, used_at__isnull=True).update(used_at=now)
+    AuditEvent.log(
+        actor,
+        "user.delete",
+        user,
+        before,
+        {
+            **user_snapshot(user),
+            "access_deleted_at": now.isoformat(),
+            "history_preserved": True,
+        },
+    )
 
 
 def user_snapshot(user):
