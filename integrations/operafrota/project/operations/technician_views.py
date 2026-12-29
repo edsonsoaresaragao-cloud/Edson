@@ -1,0 +1,157 @@
+from urllib.parse import urlencode
+
+from django.contrib import messages
+from django.contrib.auth.decorators import user_passes_test
+from django.core.exceptions import ValidationError
+from django.core.paginator import Paginator
+from django.db import IntegrityError, transaction
+from django.db.models import Count
+from django.http import HttpResponseBadRequest
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.views.decorators.http import require_http_methods
+
+from accounts.roles import is_operafrota_admin
+from audits.models import AuditEvent
+from suppliers.models import Technician
+from suppliers.registry import reference_row
+from suppliers.technician_directory import (
+    name_key,
+    nde_regions,
+    save_technician,
+    sync_technicians,
+    technician_revision,
+)
+from .forms import TechnicianForm
+
+
+def _return_cnpj(request):
+    tax = request.GET.get("cnpj", "")
+    return reference_row(tax).tax_id if tax else ""
+
+
+def _directory_url(tax):
+    url = reverse("operations:technicians")
+    return f"{url}?{urlencode({'cnpj': tax})}" if tax else url
+
+
+@user_passes_test(is_operafrota_admin)
+@require_http_methods(["GET", "POST"])
+def technician_list(request):
+    tax = _return_cnpj(request)
+    if request.method == "POST":
+        if request.POST.get("action") != "sync":
+            return HttpResponseBadRequest("Ação inválida.")
+        try:
+            with transaction.atomic():
+                count = sync_technicians()
+                # A single directory event records this explicit administrative sync.
+                if count:
+                    target = Technician.objects.order_by("-pk").first()
+                    AuditEvent.log(
+                        request.user,
+                        "technician.sync",
+                        target,
+                        after={"created": count, "portfolios_unchanged": True},
+                    )
+        except (IntegrityError, ValidationError):
+            messages.error(
+                request,
+                "Não foi possível atualizar os nomes. Atualize a página e tente novamente.",
+            )
+            return redirect(_directory_url(tax))
+        messages.success(
+            request,
+            f"Nomes das fontes conferidos. Técnicos acrescentados: {count}. Cadastros editados preservados.",
+        )
+        return redirect(_directory_url(tax))
+    q, nde = request.GET.get("q", "").strip(), request.GET.get("nde", "")
+    technicians = Technician.objects.select_related("origin_region").annotate(
+        supplier_count=Count("supplier_references")
+    )
+    if nde:
+        technicians = technicians.filter(origin_region__code=nde)
+    if q:
+        key = name_key(q)
+        ids = [
+            t.pk
+            for t in technicians
+            if key in name_key(t.name) or key in name_key(t.origin_region.code)
+        ]
+        technicians = technicians.filter(pk__in=ids)
+    page = Paginator(
+        technicians.order_by("origin_region__code", "name", "pk"), 50
+    ).get_page(request.GET.get("page"))
+    return render(
+        request,
+        "operations/technicians.html",
+        {
+            "page": page,
+            "q": q,
+            "nde": nde,
+            "regions": nde_regions(),
+            "return_cnpj": tax,
+            "list_query": urlencode({"q": q, "nde": nde, "cnpj": tax}),
+            "return_query": urlencode({"cnpj": tax}),
+        },
+    )
+
+
+@user_passes_test(is_operafrota_admin)
+@require_http_methods(["GET", "POST"])
+def technician_edit(request, pk=None):
+    tax = _return_cnpj(request)
+    technician = (
+        get_object_or_404(Technician.objects.select_related("origin_region"), pk=pk)
+        if pk
+        else None
+    )
+    form = TechnicianForm(
+        request.POST if request.method == "POST" else None,
+        initial={
+            "name": technician.name if technician else "",
+            "origin_region": (
+                technician.origin_region_id if technician else request.GET.get("nde")
+            ),
+            "revision": technician_revision(technician) if technician else "",
+        },
+    )
+    if request.method == "POST" and form.is_valid():
+        try:
+            saved = save_technician(
+                actor=request.user,
+                name=form.cleaned_data["name"],
+                origin_region=form.cleaned_data["origin_region"],
+                technician_id=technician.pk if technician else None,
+                revision=form.cleaned_data["revision"],
+            )
+        except ValidationError as exc:
+            form.add_error(None, exc)
+        except IntegrityError:
+            form.add_error(
+                None,
+                "Não foi possível salvar. Verifique se o nome já existe neste NDE e tente novamente.",
+            )
+        else:
+            messages.success(
+                request,
+                "Técnico salvo com auditoria. Os CNPJs já vinculados herdam este nome e NDE de origem.",
+            )
+            if tax:
+                return redirect(
+                    f"{reverse('operations:supplier_reference_review', args=[tax])}?{urlencode({'tecnico': saved.pk})}"
+                )
+            return redirect(_directory_url(tax))
+    return render(
+        request,
+        "operations/technician_form.html",
+        {
+            "form": form,
+            "technician": technician,
+            "return_cnpj": tax,
+            "directory_url": _directory_url(tax),
+            "supplier_count": (
+                technician.supplier_references.count() if technician else 0
+            ),
+        },
+    )

@@ -10,6 +10,10 @@ from django.db.models import F, Max
 from accounts.access import visible_suppliers
 from vehicles.filtering import complete_tax_id, search_text
 from vehicles.validators import normalize_plate
+from vehicles.technicians import (
+    confirmed_supplier_technician,
+    with_supplier_technicians,
+)
 from .models import SupplierNPSCatalog
 
 FIELDS = {
@@ -125,6 +129,7 @@ class SupplierIdentity:
 
 def supplier_identity(supplier, *, nps_only=False):
     catalog = getattr(supplier, "nps_catalog", None)
+    confirmed = confirmed_supplier_technician(supplier)
     if nps_only:
         name = _text(catalog.display_name) if catalog else ""
         if not name or complete_tax_id(name) == supplier.tax_id:
@@ -134,7 +139,7 @@ def supplier_identity(supplier, *, nps_only=False):
             city=_text(catalog.city) if catalog else "",
             state=_text(catalog.state) if catalog else "",
             district=_text(catalog.district) if catalog else "",
-            owner_name=_text(catalog.owner_name) if catalog else "",
+            owner_name=confirmed or (_text(catalog.owner_name) if catalog else ""),
         )
     district = _text(catalog.district) if catalog else ""
     if search_text(district).replace("-", "") == "semdistrito":
@@ -164,13 +169,13 @@ def supplier_identity(supplier, *, nps_only=False):
         city=city,
         state=state,
         district=district,
-        owner_name=owner_name,
+        owner_name=confirmed or owner_name,
     )
 
 
 def catalog_suppliers(user, batch):
     suppliers = (
-        visible_suppliers(user)
+        with_supplier_technicians(visible_suppliers(user))
         .annotate(
             nps_plates=F("nps_catalog__plate_count"),
             last_visit=Max("visits__visited_at"),

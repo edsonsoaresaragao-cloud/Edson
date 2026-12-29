@@ -1,6 +1,6 @@
 {% extends 'base.html' %}{% load static %}
 {% block title %}Revisar referência por CNPJ | OperaFrota{% endblock %}
-{% block extra_styles %}<link rel="stylesheet" href="{% static 'css/supplier-registry.css' %}">{% endblock %}
+{% block extra_styles %}<link rel="stylesheet" href="{% static 'vendor/tom-select/tom-select.min.css' %}"><link rel="stylesheet" href="{% static 'css/operation-filters.css' %}"><link rel="stylesheet" href="{% static 'css/supplier-registry.css' %}">{% endblock %}
 {% block content %}
 <div class="page-head"><div><p class="eyebrow">ADMINISTRAÇÃO / BASE ÚNICA</p><h1>{{ row.name }}</h1><p class="text-muted">CNPJ {{ row.tax_display }} · {{ row.status_label }}</p></div><a class="btn btn-outline-secondary" href="{% url 'operations:supplier_registry' %}">Voltar à base única</a></div>
 <div class="registry-review-grid">
@@ -8,9 +8,10 @@
     <h2 class="h5" id="reference-title">Técnico de referência desta base</h2>
     <p>{% if row.technician %}<strong data-reference-name>{{ row.technician }}</strong>{% else %}<strong data-reference-name>Pendente de revisão</strong>{% endif %}</p>
     {% if row.reference %}<div class="registry-last-review"><p class="small mb-1">Última decisão: <strong>{{ row.reference.technician_name }}</strong></p><p class="small text-muted mb-1">{{ row.reference.reviewed_by.get_full_name|default:row.reference.reviewed_by.username }} · {{ row.reference.reviewed_at|date:'d/m/Y - H:i' }}</p><p class="small mb-0">{{ row.reference.reason }}</p></div>{% endif %}
-    {% if row.state == 'stale' %}<p class="registry-notice" role="status">As fontes mudaram desde a última decisão. Confira os nomes e registre uma nova revisão.</p>{% endif %}
-    <form method="post">{% csrf_token %}{{ form.non_field_errors }}{{ form.revision }}{% for field in form.visible_fields %}<div class="mb-3"><label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{{ field.errors }}</div>{% endfor %}<div class="registry-actions"><button class="btn btn-brand" type="submit">Salvar referência</button><a class="btn btn-outline-secondary" href="{% url 'operations:supplier_reference_review' row.tax_id %}">Atualizar fontes</a></div></form>
-    <p class="small text-muted mt-3 mb-0">Esta correção fica separada dos cadastros originais e é registrada na auditoria. Não altera responsáveis operacionais, carteiras, permissões ou históricos.</p>
+    {% if row.reference.technician_id %}<p class="small">NDE de origem: <strong>{{ row.reference.technician.origin_region.code }}</strong></p>{% endif %}
+    {% if row.state == 'stale' %}<p class="registry-notice" role="status">As fontes mudaram desde a última decisão. Confira os nomes e registre uma nova revisão.{% if row.reference.technician_id %} O técnico confirmado continua sendo a referência no OperaFrota.{% endif %}</p>{% endif %}
+    <form method="post" data-technician-reference>{% csrf_token %}{{ form.non_field_errors }}{% for field in form.hidden_fields %}{{ field }}{{ field.errors }}{% endfor %}{% for field in form.visible_fields %}<div class="mb-3{% if field.name != 'reason' %} filter-field{% endif %}"><label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{{ field.errors }}{% if field.name == 'technician' %}<p class="small text-muted mt-2 mb-0" role="status" aria-live="polite" data-technician-status>Selecione o NDE de origem e busque pelo nome do técnico.</p><div class="registry-actions mt-2"><a href="{% url 'operations:technician_create' %}?cnpj={{ row.tax_id }}&amp;nde={{ form.origin_region.value|default:''|urlencode }}" data-technician-create>Cadastrar técnico</a><a href="{% url 'operations:technicians' %}?cnpj={{ row.tax_id }}">Gerenciar e editar técnicos</a></div>{% endif %}</div>{% endfor %}<div class="registry-actions"><button class="btn btn-brand" type="submit">Salvar referência</button><a class="btn btn-outline-secondary" href="{% url 'operations:supplier_reference_review' row.tax_id %}">Atualizar fontes</a></div></form>
+    <p class="small text-muted mt-3 mb-0">O técnico confirmado para este CNPJ é herdado nas telas, filtros e relatórios do OperaFrota. As fontes originais, históricos, carteiras de acesso e permissões são preservados.</p>
   </section>
   <section class="card card-body" aria-labelledby="reference-sources-title">
     <h2 class="h5" id="reference-sources-title">Origem dos nomes encontrados</h2>
@@ -20,3 +21,4 @@
 </div>
 {% if history %}<details class="card card-body mt-3 registry-policy"><summary>Histórico de revisões desta referência</summary>{% for event in history %}<article class="registry-source-group"><strong>{{ event.after.technician_name }}</strong><p class="small text-muted mb-1">{{ event.created_at|date:'d/m/Y - H:i' }} · {{ event.actor_name }}</p><p class="mb-0">{{ event.after.reason }}</p></article>{% endfor %}</details>{% endif %}
 {% endblock %}
+{% block scripts %}{{ technician_options|json_script:'technician-directory-options' }}<script src="{% static 'vendor/tom-select/tom-select.complete.min.js' %}"></script><script src="{% static 'js/technician-reference.js' %}" defer></script>{% endblock %}

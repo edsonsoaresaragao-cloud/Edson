@@ -121,6 +121,45 @@ class SupplierNPSCatalog(models.Model):
     latest_nps_responses = models.PositiveIntegerField(default=0)
 
 
+class Technician(models.Model):
+    name = models.CharField("Nome do técnico", max_length=150)
+    name_key = models.CharField(max_length=300, editable=False)
+    origin_region = models.ForeignKey(
+        "vehicles.Region", on_delete=models.PROTECT, related_name="technicians"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["origin_region__code", "name", "pk"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["origin_region", "name_key"], name="uniq_technician_origin_name"
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.name} · {self.origin_region.code}"
+
+
+class TechnicianAlias(models.Model):
+    """Retain source spellings' identities when an administrator edits a technician."""
+
+    technician = models.ForeignKey(
+        Technician, on_delete=models.PROTECT, related_name="aliases"
+    )
+    origin_region = models.ForeignKey("vehicles.Region", on_delete=models.PROTECT)
+    name_key = models.CharField(max_length=300)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["origin_region", "name_key"],
+                name="uniq_technician_source_alias",
+            )
+        ]
+
+
 class SupplierTechnicianReference(models.Model):
     tax_id = models.CharField(
         max_length=14,
@@ -128,6 +167,13 @@ class SupplierTechnicianReference(models.Model):
         validators=[RegexValidator(r"^[0-9]{14}$", "Informe um CNPJ de 14 dígitos.")],
     )
     technician_name = models.CharField(max_length=150)
+    technician = models.ForeignKey(
+        Technician,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="supplier_references",
+    )
     reason = models.CharField(max_length=500)
     source_fingerprint = models.CharField(max_length=64)
     reviewed_by = models.ForeignKey(

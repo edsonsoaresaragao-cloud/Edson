@@ -1,13 +1,48 @@
-"""Technicians are the workshop owners shown in monitoring and productivity."""
+"""One confirmed technician by CNPJ, inherited without changing access portfolios."""
 
-from django.db.models import Case, CharField, F, Value, When
-from django.db.models.functions import Coalesce, Concat, NullIf, Trim
+from django.db.models import Case, CharField, F, OuterRef, Subquery, Value, When
+from django.db.models.functions import Coalesce, Concat, NullIf, Replace, Trim
+from suppliers.models import SupplierTechnicianReference
 
 UNASSIGNED_TECHNICIAN = "Sem responsável"
 
 
+def _confirmed_name(tax_field):
+    tax = OuterRef(tax_field)
+    for character in (".", "/", "-", " ", "\t", "\r", "\n", "\u00a0"):
+        tax = Replace(tax, Value(character), Value(""))
+    return Subquery(
+        SupplierTechnicianReference.objects.filter(tax_id=tax, technician__isnull=False)
+        .order_by()
+        .values("technician__name")[:1],
+        output_field=CharField(),
+    )
+
+
+def with_supplier_technicians(suppliers):
+    return suppliers.annotate(confirmed_technician_name=_confirmed_name("tax_id"))
+
+
+def confirmed_supplier_technician(supplier):
+    if hasattr(supplier, "confirmed_technician_name"):
+        return supplier.confirmed_technician_name or ""
+    from .filtering import complete_tax_id
+
+    tax = complete_tax_id(supplier.tax_id)
+    if not tax or not int(tax):
+        return ""
+    return (
+        SupplierTechnicianReference.objects.filter(tax_id=tax, technician__isnull=False)
+        .values_list("technician__name", flat=True)
+        .first()
+        or ""
+    )
+
+
 def supplier_technician_name(supplier):
-    """Use the current supplier owner, matching monitoring's display priority."""
+    name = confirmed_supplier_technician(supplier)
+    if name:
+        return name
     if supplier.owner_id:
         return supplier.owner.get_full_name().strip() or supplier.owner.get_username()
     return supplier.owner_source_name.strip() or UNASSIGNED_TECHNICIAN
@@ -33,9 +68,13 @@ def with_technician_names(episodes):
         output_field=CharField(),
     )
     return episodes.annotate(
-        technician_name=Case(
-            When(supplier__owner__isnull=False, then=registered_name),
-            default=imported_name,
+        technician_name=Coalesce(
+            _confirmed_name("supplier__tax_id"),
+            Case(
+                When(supplier__owner__isnull=False, then=registered_name),
+                default=imported_name,
+                output_field=CharField(),
+            ),
             output_field=CharField(),
         )
     )
