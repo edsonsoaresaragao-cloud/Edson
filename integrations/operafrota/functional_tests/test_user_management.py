@@ -1,17 +1,27 @@
 from datetime import timedelta
+import re
 from unittest.mock import patch
 
+from django.contrib.admin.models import LogEntry
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group, Permission
-from django.db.models.deletion import ProtectedError
+from django.contrib.contenttypes.models import ContentType
+from django.core import mail
+from django.db import IntegrityError
 from django.test import Client, TestCase
 from django.urls import reverse
 from django.utils import timezone
 
 from accounts.user_management import deletion_block_reason, status_block_reason
+from accounts.models import UserProfile
+from accounts.access import visible_episodes, visible_suppliers
 from audits.models import AuditEvent
 from corporate_access.models import CorporateIdentity, MailChallenge
-from tracking.models import Episode, Stage, Status
+from corporate_access.security import is_verified
+from corporate_access.views import digest
+from imports_app.models import ImportJob
+from suppliers.models import SupplierVisit
+from tracking.models import Episode, Stage, Status, Update, UpdatePhoto
 from vehicles.models import Region, Supplier, Vehicle
 
 PASSWORD = "Synthetic-Account-Management-12!"
@@ -156,7 +166,7 @@ class UserManagementTests(TestCase):
         self.assertEqual(list(self.target.groups.all()), [self.second_group])
         self.assertIn("/acesso/entrar/", other_session.get("/").url)
 
-    def test_delete_requires_confirmation_and_csrf_before_removing_unused_account(self):
+    def test_delete_requires_confirmation_and_csrf_and_archives_the_access(self):
         challenge = self.challenge(self.target)
         response = self.client.get(self.delete_url)
         self.assertContains(response, "Confirmar exclusão")
@@ -172,11 +182,15 @@ class UserManagementTests(TestCase):
         )
         response = self.client.post(self.delete_url)
         self.assertRedirects(response, self.list_url)
-        self.assertFalse(self.User.objects.filter(pk=self.target.pk).exists())
-        self.assertFalse(
-            CorporateIdentity.objects.filter(user_id=self.target.pk).exists()
+        self.assertFalse(self.User.objects.get(pk=self.target.pk).is_active)
+        self.assertIsNotNone(
+            UserProfile.objects.get(user=self.target).access_deleted_at
         )
-        self.assertFalse(MailChallenge.objects.filter(pk=challenge.pk).exists())
+        identity = CorporateIdentity.objects.get(user_id=self.target.pk)
+        self.assertIsNone(identity.verified_at)
+        self.assertNotEqual(identity.email, self.target.email)
+        challenge.refresh_from_db()
+        self.assertIsNotNone(challenge.used_at)
         event = AuditEvent.objects.get(action="user.delete")
         self.assertEqual(event.object_id, self.target.pk)
         self.assertEqual(event.before["username"], self.target.username)
@@ -211,7 +225,8 @@ class UserManagementTests(TestCase):
             status_block_reason(self.operator, self.admin, False),
         )
         self.assertIn(
-            "último administrador", deletion_block_reason(self.operator, self.admin)
+            "administrador são protegidas",
+            deletion_block_reason(self.operator, self.admin),
         )
 
     def test_other_admin_can_be_edited_without_removing_admin_flags(self):
@@ -229,7 +244,7 @@ class UserManagementTests(TestCase):
         self.assertTrue(another.is_staff)
         self.assertTrue(self.User.objects.get(pk=self.admin.pk).is_active)
 
-    def test_linked_and_archived_business_records_block_delete_but_allow_deactivation(
+    def test_linked_and_archived_business_records_are_preserved_when_access_is_deleted(
         self,
     ):
         region = Region.objects.create(name="Região teste contas", code="CONTAS")
@@ -244,14 +259,16 @@ class UserManagementTests(TestCase):
             created_by=self.target,
             is_deleted=True,
         )
-        for method in [self.client.get, self.client.post]:
-            response = method(self.delete_url)
-            self.assertContains(response, "histórico ou carteira vinculada")
-            self.assertNotContains(response, "Confirmar exclusão")
+        response = self.client.get(self.delete_url)
+        self.assertContains(response, "Confirmar exclusão")
+        self.assertContains(response, "históricos, visitas e registros de autoria")
+        response = self.client.post(self.delete_url)
+        self.assertRedirects(response, self.list_url)
         self.assertTrue(Episode.all_objects.filter(pk=episode.pk).exists())
         self.assertTrue(self.User.objects.filter(pk=self.target.pk).exists())
-        response = self.client.post(self.edit_url, self.payload(is_active=""))
-        self.assertRedirects(response, self.list_url)
+        self.assertEqual(
+            self.client.post(self.edit_url, self.payload()).status_code, 404
+        )
         episode.refresh_from_db()
         self.assertEqual(episode.created_by_id, self.target.pk)
         supplier = Supplier.all_objects.create(
@@ -261,19 +278,36 @@ class UserManagementTests(TestCase):
             owner=self.operator,
             is_deleted=True,
         )
-        self.assertTrue(deletion_block_reason(self.admin, self.operator))
+        self.assertEqual(deletion_block_reason(self.admin, self.operator), "")
         supplier.refresh_from_db()
         self.assertEqual(supplier.owner_id, self.operator.pk)
 
-    def test_protected_relation_race_rolls_back_audit_and_reports_actionable_error(
+    def test_failure_rolls_back_account_identity_links_groups_and_audit(
         self,
     ):
-        with patch.object(
-            self.User, "delete", side_effect=ProtectedError("linked", [])
+        challenge = self.challenge(self.target)
+        before = (self.target.username, self.target.email, self.target.password)
+        with patch(
+            "accounts.user_management.AuditEvent.log",
+            side_effect=IntegrityError("synthetic failure"),
         ):
             response = self.client.post(self.delete_url)
-        self.assertContains(response, "Desative o acesso em Editar")
-        self.assertTrue(self.User.objects.filter(pk=self.target.pk).exists())
+        self.assertContains(response, "Nenhuma alteração foi aplicada")
+        self.target.refresh_from_db()
+        self.assertEqual(
+            (self.target.username, self.target.email, self.target.password), before
+        )
+        self.assertTrue(self.target.is_active)
+        self.assertEqual(set(self.target.groups.all()), {self.group, self.second_group})
+        self.assertFalse(UserProfile.objects.filter(user=self.target).exists())
+        self.assertEqual(
+            CorporateIdentity.objects.get(user=self.target).email, before[1]
+        )
+        self.assertIsNotNone(
+            CorporateIdentity.objects.get(user=self.target).verified_at
+        )
+        challenge.refresh_from_db()
+        self.assertIsNone(challenge.used_at)
         self.assertFalse(AuditEvent.objects.filter(action="user.delete").exists())
 
     def test_missing_accounts_return_404_and_get_never_changes_status(self):
@@ -289,3 +323,246 @@ class UserManagementTests(TestCase):
         self.assertEqual(self.client.get(toggle).status_code, 405)
         self.target.refresh_from_db()
         self.assertTrue(self.target.is_active)
+
+    def create_payload(self, **changes):
+        return {
+            "username": self.target.username,
+            "first_name": self.target.first_name,
+            "last_name": self.target.last_name,
+            "email": self.target.email,
+            "group": self.group.pk,
+            "password1": PASSWORD,
+            "password2": PASSWORD,
+            **changes,
+        }
+
+    def test_deletion_releases_same_email_and_username_for_a_distinct_unverified_account(
+        self,
+    ):
+        original_email, original_username = self.target.email, self.target.username
+        permission = Permission.objects.get(codename="view_all_episodes")
+        self.target.user_permissions.add(permission)
+        self.assertRedirects(self.client.post(self.delete_url), self.list_url)
+        response = self.client.post(
+            reverse("accounts:user_create"), self.create_payload()
+        )
+        self.assertRedirects(response, self.list_url)
+        recreated = self.User.objects.get(email=original_email)
+        self.assertNotEqual(recreated.pk, self.target.pk)
+        self.assertEqual(recreated.username, original_username)
+        self.assertFalse(recreated.is_staff)
+        self.assertFalse(recreated.is_superuser)
+        self.assertFalse(is_verified(recreated))
+        self.assertEqual(list(recreated.groups.all()), [self.group])
+        self.assertFalse(recreated.user_permissions.exists())
+        self.assertFalse(CorporateIdentity.objects.filter(user=recreated).exists())
+        self.target.refresh_from_db()
+        self.assertFalse(self.target.is_active)
+        self.assertFalse(self.target.has_usable_password())
+        self.assertFalse(self.target.groups.exists())
+        self.assertFalse(self.target.user_permissions.exists())
+        self.assertEqual(self.target.email, "")
+        listed = self.client.get(self.list_url)
+        self.assertContains(listed, reverse("accounts:user_edit", args=[recreated.pk]))
+        self.assertNotContains(listed, self.edit_url)
+        self.assertNotContains(listed, self.target.username)
+        event = AuditEvent.objects.get(action="user.delete")
+        self.assertEqual(event.before["email"], original_email)
+        self.assertEqual(event.user_id, self.admin.pk)
+        self.assertTrue(event.after["history_preserved"])
+        self.assertNotIn("password", event.before)
+        self.assertNotIn("password", event.after)
+
+    def test_old_session_and_mail_links_cannot_access_the_recreated_account(self):
+        session = Client()
+        session.force_login(self.target)
+        tokens = {"verify": "v" * 43, "reset": "r" * 43}
+        for purpose, token in tokens.items():
+            MailChallenge.objects.create(
+                user=self.target,
+                email=self.target.email,
+                purpose=purpose,
+                digest=digest(token),
+                expires_at=timezone.now() + timedelta(minutes=30),
+            )
+        self.client.post(self.delete_url)
+        self.client.post(reverse("accounts:user_create"), self.create_payload())
+        for purpose, token in tokens.items():
+            url = reverse("corporate_access:" + purpose, args=[token])
+            self.assertEqual(Client().get(url).status_code, 410)
+            self.assertEqual(Client().post(url).status_code, 410)
+        denied = session.get("/")
+        self.assertIn("/acesso/entrar/", denied.url)
+        self.assertFalse(denied.wsgi_request.user.is_authenticated)
+        recreated = self.User.objects.get(email=self.target.email)
+        login = Client()
+        response = login.post(
+            reverse("corporate_access:login"),
+            {"email": recreated.email, "password": PASSWORD},
+        )
+        self.assertContains(response, "Confirme seu e-mail")
+        self.assertFalse(is_verified(recreated))
+        self.assertNotIn("_auth_user_id", login.session)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, [recreated.email])
+        token = re.search(
+            r"/confirmar/([A-Za-z0-9_-]{43})/", mail.outbox[0].body
+        ).group(1)
+        self.assertNotIn(token, tokens.values())
+        self.assertEqual(
+            login.post(reverse("corporate_access:verify", args=[token])).status_code,
+            200,
+        )
+        self.assertTrue(is_verified(recreated))
+        self.assertIn("/acesso/entrar/", session.get("/").url)
+
+    def test_public_registration_can_reuse_the_deleted_email_without_restoring_old_permissions(
+        self,
+    ):
+        self.client.post(self.delete_url)
+        visitor = Client()
+        response = visitor.post(
+            reverse("corporate_access:register"),
+            {
+                "name": "Pessoa Recriada",
+                "email": self.target.email.upper(),
+                "password": PASSWORD,
+                "password_repeat": PASSWORD,
+            },
+        )
+        self.assertContains(response, "Confirme seu e-mail")
+        recreated = self.User.objects.get(email=self.target.email)
+        self.assertNotEqual(recreated.pk, self.target.pk)
+        self.assertFalse(recreated.groups.exists())
+        self.assertFalse(recreated.user_permissions.exists())
+        self.assertFalse(is_verified(recreated))
+        self.assertEqual(len(mail.outbox), 1)
+
+    def test_preserves_authorship_visits_photos_imports_audit_and_portfolio_without_reassigning(
+        self,
+    ):
+        region = Region.objects.create(code="DELETE", name="Região sintética")
+        supplier = Supplier.all_objects.create(
+            tax_id="12345678000199",
+            legal_name="Oficina sintética",
+            display_name="Oficina sintética",
+            region=region,
+            owner=self.target,
+            owner_manual=True,
+        )
+        stage = Stage.objects.create(name="Etapa exclusão")
+        status = Status.objects.create(name="Status exclusão", stage=stage)
+        episode = Episode.objects.create(
+            vehicle=Vehicle.objects.create(plate="DEL1A23", segment="GF"),
+            service_order="SS-DELETE",
+            region=region,
+            supplier=supplier,
+            stage=stage,
+            status=status,
+            created_by=self.target,
+            assigned_to=self.target,
+            entry_at=timezone.now(),
+        )
+        update = Update.objects.create(
+            episode=episode,
+            author=self.target,
+            comment="Histórico preservado",
+            assignee_before=self.target,
+            assignee_after=self.target,
+        )
+        photo = UpdatePhoto.objects.create(
+            update=update, uploaded_by=self.target, image="synthetic/deleted-access.jpg"
+        )
+        visit = SupplierVisit.objects.create(
+            supplier=supplier, visited_by=self.target, visited_at=timezone.localdate()
+        )
+        job = ImportJob.objects.create(
+            user=self.target,
+            original_name="synthetic.xlsx",
+            stored_file="synthetic/deleted-access.xlsx",
+        )
+        audit = AuditEvent.log(self.target, "synthetic.before", episode)
+        log = LogEntry.objects.create(
+            user=self.target,
+            content_type=ContentType.objects.get_for_model(supplier),
+            object_id=str(supplier.pk),
+            object_repr="Oficina sintética",
+            action_flag=2,
+        )
+        records = [supplier, episode, update, photo, visit, job, audit, log]
+        before = [
+            record.__class__.objects.values().get(pk=record.pk) for record in records
+        ]
+        self.assertRedirects(self.client.post(self.delete_url), self.list_url)
+        for record, previous in zip(records, before):
+            self.assertEqual(
+                record.__class__.objects.values().get(pk=record.pk), previous
+            )
+        self.target.refresh_from_db()
+        self.assertEqual(update.author.get_full_name(), "Pessoa Sintética")
+        self.assertFalse(self.target.is_active)
+        self.client.post(
+            reverse("accounts:user_create"),
+            self.create_payload(
+                email="person.manage.fixture@localiza.com", username="Pessoa teste #2"
+            ),
+        )
+        recreated = self.User.objects.get(email="person.manage.fixture@localiza.com")
+        recreated.user_permissions.add(Permission.objects.get(codename="view_episode"))
+        self.assertFalse(visible_episodes(recreated).exists())
+        self.assertFalse(visible_suppliers(recreated).exists())
+        self.assertEqual(Supplier.objects.get(pk=supplier.pk).owner_id, self.target.pk)
+
+    def test_deleted_accounts_cannot_be_edited_reactivated_or_deleted_again_by_old_urls(
+        self,
+    ):
+        self.client.post(self.delete_url)
+        for route in ("user_edit", "user_delete", "user_toggle"):
+            url = reverse("accounts:" + route, args=[self.target.pk])
+            self.assertEqual(self.client.post(url, self.payload()).status_code, 404)
+        self.assertEqual(self.client.get(self.edit_url).status_code, 404)
+        self.assertEqual(self.client.get(self.delete_url).status_code, 404)
+        self.assertEqual(AuditEvent.objects.filter(action="user.delete").count(), 1)
+
+    def test_active_and_inactive_administrator_profiles_and_superusers_stay_protected(
+        self,
+    ):
+        group, _ = Group.objects.get_or_create(name="ADMINISTRADOR")
+        for active in (True, False):
+            self.target.is_active = active
+            self.target.save()
+            self.target.groups.add(group)
+            for method in (self.client.get, self.client.post):
+                self.assertContains(
+                    method(self.delete_url), "Contas de administrador são protegidas"
+                )
+            self.assertNotContains(self.client.get(self.list_url), self.delete_url)
+        other = self.User.objects.create_superuser(
+            "Outro admin protegido", "protected.delete.fixture@localiza.com", PASSWORD
+        )
+        self.assertContains(
+            self.client.post(reverse("accounts:user_delete", args=[other.pk])),
+            "Contas de administrador são protegidas",
+        )
+        self.assertFalse(
+            UserProfile.objects.filter(access_deleted_at__isnull=False).exists()
+        )
+        self.assertFalse(AuditEvent.objects.filter(action="user.delete").exists())
+
+    def test_deactivation_keeps_email_reserved_while_deleted_username_only_history_remains_readable(
+        self,
+    ):
+        self.client.post(self.edit_url, self.payload(is_active=""))
+        response = self.client.post(
+            reverse("accounts:user_create"), self.create_payload()
+        )
+        self.assertIn("email", response.context["form"].errors)
+        self.assertFalse(
+            UserProfile.objects.filter(access_deleted_at__isnull=False).exists()
+        )
+        self.target.first_name = self.target.last_name = ""
+        self.target.save()
+        username = self.target.username
+        self.client.post(self.delete_url)
+        self.target.refresh_from_db()
+        self.assertEqual(self.target.get_full_name(), username)

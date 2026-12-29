@@ -11,7 +11,9 @@
   <div class="alert alert-warning" role="alert">{{ blocked }}</div>
   <a class="btn btn-brand" href="{% url 'accounts:user_edit' deleted_user.pk %}">Editar usuário</a>
   {% else %}
-  <p>Confirma a exclusão desta conta? Essa ação é permanente e remove o acesso ao OperaFrota.</p>
+  <p>Confirma a exclusão deste acesso? O e-mail e o nome de usuário ficarão disponíveis para um novo cadastro.</p>
+  <p>Os históricos, visitas e registros de autoria serão preservados. A conta excluída perderá o acesso e seus links de confirmação e recuperação serão invalidados.</p>
+  <p>Ao recriar a conta, configure os perfis e a carteira do novo acesso. O e-mail precisará ser confirmado novamente.</p>
   <form method="post">{% csrf_token %}<button class="btn btn-danger" type="submit">Confirmar exclusão</button>
     <a class="btn btn-outline-secondary" href="{% url 'accounts:users' %}">Cancelar</a>
   </form>

@@ -7,7 +7,6 @@ from django.contrib.auth.models import User
 from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
 from django.db.models import Count, Q
-from django.db.models.deletion import ProtectedError
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib import messages
 from django.utils import timezone
@@ -15,7 +14,13 @@ from django.views.decorators.http import require_http_methods, require_POST
 from audits.models import AuditEvent
 from corporate_access.models import CorporateIdentity, MailChallenge
 from .forms import UserCreateForm, UserEditForm
-from .user_management import deletion_block_reason, status_block_reason, user_snapshot
+from .user_management import (
+    delete_access,
+    deletion_block_reason,
+    manageable_users,
+    status_block_reason,
+    user_snapshot,
+)
 from .roles import is_operafrota_admin as admin_only, active_administrators
 
 
@@ -56,14 +61,15 @@ def responsibles(request):
 
 @user_passes_test(admin_only)
 def user_list(request):
+    users = (
+        manageable_users().prefetch_related("groups").order_by("first_name", "username")
+    )
+    for user in users:
+        user.can_delete_access = not deletion_block_reason(request.user, user)
     return render(
         request,
         "accounts/users.html",
-        {
-            "users": User.objects.prefetch_related("groups").order_by(
-                "first_name", "username"
-            )
-        },
+        {"users": users},
     )
 
 
@@ -83,7 +89,7 @@ def user_create(request):
 @require_POST
 @transaction.atomic
 def user_toggle(request, pk):
-    u = get_object_or_404(User, pk=pk)
+    u = get_object_or_404(manageable_users().select_for_update(), pk=pk)
     protect_superuser(request.user, u)
     if reason := status_block_reason(request.user, u, not u.is_active):
         messages.error(request, reason)
@@ -103,7 +109,7 @@ def user_edit(request, pk):
     if request.method == "POST":
         # Serialize administrator status changes before locking the target row.
         list(active_administrators().select_for_update().order_by("pk"))
-    user = get_object_or_404(User.objects.select_for_update(), pk=pk)
+    user = get_object_or_404(manageable_users().select_for_update(), pk=pk)
     protect_superuser(request.user, user)
     before = user_snapshot(user)
     form = UserEditForm(
@@ -148,21 +154,24 @@ def user_edit(request, pk):
 def user_delete(request, pk):
     if request.method == "POST":
         list(active_administrators().select_for_update().order_by("pk"))
-    user = get_object_or_404(User.objects.select_for_update(), pk=pk)
+    user = get_object_or_404(manageable_users().select_for_update(), pk=pk)
     protect_superuser(request.user, user)
     blocked = deletion_block_reason(request.user, user)
     if request.method == "POST" and not blocked:
         try:
             with transaction.atomic():
-                AuditEvent.log(request.user, "user.delete", user, user_snapshot(user))
-                user.delete()
-        except ProtectedError:
+                delete_access(request.user, user)
+        except IntegrityError:
+            user.refresh_from_db()
             blocked = (
-                "Este usuário possui registros vinculados. "
-                "Desative o acesso em Editar para preservar o histórico."
+                "Não foi possível concluir a exclusão. Nenhuma alteração foi aplicada. "
+                "Tente novamente."
             )
         else:
-            messages.success(request, "Usuário excluído.")
+            messages.success(
+                request,
+                "Acesso excluído. O e-mail e o nome de usuário estão disponíveis para um novo cadastro.",
+            )
             return redirect("accounts:users")
     return render(
         request, "accounts/user_delete.html", {"deleted_user": user, "blocked": blocked}

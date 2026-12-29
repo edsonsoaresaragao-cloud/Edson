@@ -17,7 +17,7 @@
           {% if user.is_superuser or not u.is_superuser %}
           <a class="btn btn-sm btn-outline-success" href="{% url 'accounts:user_edit' u.pk %}" aria-label="Editar usuário {{ u.username }}">Editar</a>
           {% if u.pk != user.pk %}
-          <a class="btn btn-sm btn-outline-danger" href="{% url 'accounts:user_delete' u.pk %}" aria-label="Excluir usuário {{ u.username }}">Excluir</a>
+          {% if u.can_delete_access %}<a class="btn btn-sm btn-outline-danger" href="{% url 'accounts:user_delete' u.pk %}" aria-label="Excluir usuário {{ u.username }}">Excluir</a>{% endif %}
           {% if not u.is_superuser %}
           <form method="post" action="{% url 'accounts:user_toggle' u.pk %}">{% csrf_token %}<button class="btn btn-sm btn-outline-secondary" aria-label="{% if u.is_active %}Desativar{% else %}Ativar{% endif %} usuário {{ u.username }}">{% if u.is_active %}Desativar{% else %}Ativar{% endif %}</button></form>
           {% endif %}

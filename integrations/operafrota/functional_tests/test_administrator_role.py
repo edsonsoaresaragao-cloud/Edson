@@ -178,7 +178,12 @@ class AdministratorRoleTests(TestCase):
             self.client.post(reverse("accounts:user_delete", args=[created.pk])),
             reverse("accounts:users"),
         )
-        self.assertFalse(self.User.objects.filter(pk=created.pk).exists())
+        created.refresh_from_db()
+        self.assertFalse(created.is_active)
+        self.assertIsNotNone(created.profile.access_deleted_at)
+        self.assertNotContains(
+            self.client.get(reverse("accounts:users")), created.username
+        )
 
     def test_profile_administrator_can_preview_and_confirm_their_bi_import(self):
         response = self.client.post(
