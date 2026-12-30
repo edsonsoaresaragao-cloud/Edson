@@ -38,8 +38,8 @@ def month_end(start):
     return start.replace(day=monthrange(start.year, start.month)[1])
 
 
-def next_day(day):
-    return day + timedelta(days=1) if day < date.max else None
+def previous_day(day):
+    return day - timedelta(days=1) if day > date.min else None
 
 
 def _month_weeks(days, today):
@@ -59,7 +59,7 @@ def _month_weeks(days, today):
                 "start": group[0]["date"],
                 "end": group[-1]["date"],
                 "known": len(available),
-                "elapsed": sum(day["date"] < today for day in group),
+                "elapsed": sum(day["date"] <= today for day in group),
                 "partial": len(available) < len(group),
                 "added": added,
                 "removed": removed,
@@ -94,7 +94,7 @@ def _period(start, end, today, required, bases, counts, contents):
     common = sorted(day for day, group in bases.items() if required <= group.keys())
     days = []
     for day in dates_between(start, end):
-        following = next_day(day)
+        previous = previous_day(day)
         item = {
             "date": day,
             "weekday": WEEKDAYS[day.weekday()],
@@ -103,12 +103,9 @@ def _period(start, end, today, required, bases, counts, contents):
             "counts": {},
             "available": False,
             "baseline": None,
-            "comparison_date": None,
         }
         if day > today:
             item["reason"] = "Aguardando a data"
-        elif following is None or following > today:
-            item["reason"] = "Aguardando a primeira base do dia seguinte"
         elif not required:
             item.update(
                 added=0, removed=0, available=True, reason="Sem placas no recorte"
@@ -123,10 +120,10 @@ def _period(start, end, today, required, bases, counts, contents):
                 "Primeiro arquivo indisponível ou sem detalhamento completo"
             )
         else:
-            if not complete(following):
-                item["reason"] = "Sem primeira base completa do dia seguinte"
+            if not complete(previous):
+                item["reason"] = "Sem primeira base completa do dia anterior"
             else:
-                current, before = stock(following), stock(day)
+                current, before = stock(day), stock(previous)
                 item["counts"] = {
                     supplier: (
                         len(current[supplier] - before[supplier]),
@@ -136,15 +133,14 @@ def _period(start, end, today, required, bases, counts, contents):
                 }
                 item.update(
                     available=True,
-                    baseline=day,
-                    comparison_date=following,
+                    baseline=previous,
                     added=sum(value[0] for value in item["counts"].values()),
                     removed=sum(value[1] for value in item["counts"].values()),
                     reason="Comparação disponível",
                 )
         days.append(item)
     known = sum(day["available"] for day in days)
-    elapsed = sum(day["date"] < today for day in days)
+    elapsed = sum(day["date"] <= today for day in days)
     added = sum(day["added"] for day in days if day["available"]) if known else None
     removed = sum(day["removed"] for day in days if day["available"]) if known else None
     return {
@@ -153,7 +149,7 @@ def _period(start, end, today, required, bases, counts, contents):
         "days": days,
         "known": known,
         "elapsed": elapsed,
-        "partial": known < elapsed or end >= today,
+        "partial": known < elapsed or end > today,
         "added": added,
         "removed": removed,
         "net": added - removed if known else None,
@@ -169,10 +165,7 @@ def supplier_evolution(user, params, week_start, month_start):
         (month_start, month_end(month_start)),
         (previous_month, month_end(previous_month)),
     )
-    # A period's last day closes with the next calendar day's first source,
-    # even when that source belongs to the next week, month or year.
-    source_windows = tuple((start, next_day(end) or end) for start, end in windows)
-    horizon = min(today, max(end for _, end in source_windows))
+    horizon = min(today, max(end for _, end in windows))
     selected = filter_selections(params)
     suppliers = {
         supplier.pk: supplier
@@ -308,8 +301,22 @@ def supplier_evolution(user, params, week_start, month_start):
     initial = {
         base.pk
         for base in metadata
-        if any(start <= base.snapshot_date <= end for start, end in source_windows)
+        if any(start <= base.snapshot_date <= end for start, end in windows)
     }
+    # The previous calendar day is the only baseline; gaps are not bridged.
+    for start, _ in windows:
+        for segment in SEGMENT_LABELS:
+            prior = next(
+                (
+                    base
+                    for base in reversed(metadata)
+                    if base.segment == segment
+                    and base.snapshot_date == previous_day(start)
+                ),
+                None,
+            )
+            if prior:
+                initial.add(prior.pk)
     catalog = {base.pk: base for base in metadata}
     contents = defaultdict(lambda: defaultdict(set))
     counts, loaded = Counter(), set()
@@ -338,6 +345,13 @@ def supplier_evolution(user, params, week_start, month_start):
         if selected["segmento"]
         else needed.copy()
     )
+    baseline_ids = set()
+    for start, _ in windows:
+        prior = by_date.get(previous_day(start), {})
+        baseline_ids.update(
+            base.pk for segment, base in prior.items() if segment in required
+        )
+    load(baseline_ids)
     week, month, previous = [
         _period(start, end, today, required, by_date, counts, contents)
         for start, end in windows
