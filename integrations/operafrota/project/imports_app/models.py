@@ -10,6 +10,7 @@ class ImportJob(models.Model):
     class State(models.TextChoices):
         PREVIEW = "preview", "Prévia"
         DONE = "done", "Concluída"
+        INVALIDATED = "invalidated", "Desconsiderada"
         CANCELLED = "cancelled", "Cancelada"
         ERROR = "error", "Erro"
 
@@ -23,6 +24,15 @@ class ImportJob(models.Model):
     summary = models.JSONField(default=dict)
     created_at = models.DateTimeField(auto_now_add=True)
     confirmed_at = models.DateTimeField(null=True)
+    invalidated_at = models.DateTimeField(null=True, blank=True)
+    invalidated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="invalidated_imports",
+    )
+    invalidation_reason = models.CharField(max_length=500, blank=True)
 
 
 class ImportIssue(models.Model):
