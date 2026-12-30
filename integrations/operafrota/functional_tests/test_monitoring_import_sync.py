@@ -179,8 +179,9 @@ class MonitoringImportSyncTests(TestCase):
     def test_empty_import_cannot_remove_the_current_monitoring_base(self):
         self.confirm(self.upload([self.row("AAA1A11", "SS-MANTIDA")]))
         empty = self.upload([])
-        with self.assertRaisesMessage(ValueError, "Nenhuma placa válida encontrada"):
-            self.client.post(reverse("imports_app:confirm", args=[empty.pk]))
+        response = self.client.post(reverse("imports_app:confirm", args=[empty.pk]), follow=True)
+        self.assertContains(response, "Nenhuma placa válida encontrada")
+        self.assertEqual(response.redirect_chain[-1][0], reverse("imports_app:upload"))
         self.assertEqual(self.keys(self.monitoring()), {("AAA1A11", "SS-MANTIDA")})
         self.assertTrue(Episode.objects.get(service_order="SS-MANTIDA").bi_present)
         empty.refresh_from_db()

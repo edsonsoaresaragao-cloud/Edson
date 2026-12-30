@@ -14,7 +14,7 @@ from audits.models import AuditEvent
 from corporate_access.security import is_verified
 from vehicles.filtering import search_text
 from vehicles.models import Region, Supplier
-from .models import Technician, TechnicianAlias
+from .models import Technician, TechnicianAlias, SupplierImportSource
 
 MISSING_NAMES = {
     "",
@@ -60,6 +60,15 @@ def sync_technicians():
     known = set(TechnicianAlias.objects.values_list("origin_region_id", "name_key"))
     known.update(Technician.objects.values_list("origin_region_id", "name_key"))
     candidates = []
+    for source in SupplierImportSource.objects.filter(
+        import_job__state="done",
+        import_job__confirmed_at__isnull=False,
+        supplier__is_deleted=False,
+    ).only("technician_candidates"):
+        for candidate in source.technician_candidates:
+            region_id = regions.get(clean_name(candidate["nde"]).upper())
+            if region_id:
+                candidates.append((region_id, candidate["name"]))
     profiles = (
         UserProfile.objects.filter(
             region_id__in=regions.values(),

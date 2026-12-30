@@ -7,7 +7,8 @@ from django.utils import timezone
 from vehicles.validators import normalize_plate
 from vehicles.segments import normalize_segment, segment_label
 from vehicles.branches import activity_column, update_activity_branch
-from vehicles.models import Vehicle, Region, Supplier
+from vehicles.models import Vehicle, Region
+from vehicles.tax_ids import normalize_tax_id
 from tracking.models import Episode, Stage, Status, DailySnapshot, DailySnapshotItem
 from .vehicle_details import (
     IMPORTED_DETAIL_FIELDS,
@@ -16,6 +17,13 @@ from .vehicle_details import (
 )
 from .first_bases import save_first_daily_bases
 from tracking.deliveries import reconcile_deliveries
+from .models import ImportJob
+from .supplier_sync import (
+    SupplierRecords,
+    SupplierResolver,
+    supplier_columns,
+    save_supplier_sources,
+)
 
 FIELDS = {
     "GF": {
@@ -95,10 +103,7 @@ def _int(value):
 
 
 def _tax(value):
-    if isinstance(value, float) and value.is_integer():
-        value = int(value)
-    digits = "".join(c for c in str(value or "") if c.isdigit())
-    return digits.zfill(14)[-14:] if digits else ""
+    return normalize_tax_id(value)
 
 
 def _date(value):
@@ -141,6 +146,14 @@ def preview(job, sheet=None):
         if missing:
             return result
         m = FIELDS[job.segment]
+        known_suppliers = SupplierResolver().known
+        supplier_taxes = set()
+        result.update(
+            new_suppliers=0,
+            existing_suppliers=0,
+            invalid_supplier_tax=0,
+            missing_supplier_tax=0,
+        )
         for number, row in enumerate(
             ws.iter_rows(min_row=header + 1, values_only=True), header + 1
         ):
@@ -155,6 +168,27 @@ def preview(job, sheet=None):
             if not str(_val(row, idx, m["ss"])).strip():
                 result["issues"].append({"row": number, "message": "SS vazia"})
                 continue
+            raw_tax = _val(row, idx, m["tax"])
+            tax = _tax(raw_tax)
+            if tax:
+                supplier_taxes.add(tax)
+                if tax in known_suppliers and known_suppliers[tax][0][0]:
+                    result["issues"].append(
+                        {
+                            "row": number,
+                            "message": "Fornecedor arquivado; confira o cadastro antes de importar.",
+                        }
+                    )
+            elif str(raw_tax).strip():
+                result["invalid_supplier_tax"] += 1
+                result["issues"].append(
+                    {
+                        "row": number,
+                        "message": "CNPJ inválido: não será criado um cadastro para esta linha.",
+                    }
+                )
+            if not str(raw_tax).strip():
+                result["missing_supplier_tax"] += 1
             if len(result["rows"]) < 100:
                 result["rows"].append(
                     {
@@ -171,6 +205,8 @@ def preview(job, sheet=None):
                         "idle_days": _int(_val(row, idx, m["days"])),
                     }
                 )
+        result["new_suppliers"] = len(supplier_taxes - known_suppliers.keys())
+        result["existing_suppliers"] = len(supplier_taxes & known_suppliers.keys())
         return result
     finally:
         wb.close()
@@ -178,6 +214,11 @@ def preview(job, sheet=None):
 
 @transaction.atomic
 def confirm(job, sheet, user):
+    job = ImportJob.objects.select_for_update().get(pk=job.pk)
+    if job.state == ImportJob.State.DONE and job.confirmed_at:
+        return job.summary
+    if job.state != ImportJob.State.PREVIEW:
+        raise ValueError("Esta importação não está disponível para confirmação.")
     wb, ws, header, idx, missing = _open(job, sheet)
     try:
         if missing:
@@ -186,6 +227,9 @@ def confirm(job, sheet, user):
         m = FIELDS[segment]
         branch_column = activity_column(idx)
         vehicle_columns = detail_columns(idx)
+        source_columns = supplier_columns(idx)
+        supplier_records, supplier_resolver = SupplierRecords(), SupplierResolver()
+        invalid_supplier_tax = missing_supplier_tax = 0
         now = timezone.now()
         today = timezone.localdate()
         # GF files may include MEOO; keep each source segment independent.
@@ -199,100 +243,134 @@ def confirm(job, sheet, user):
             if not _val(row, idx, m["plate"]):
                 continue
             try:
-                plate = normalize_plate(str(_val(row, idx, m["plate"])))
-                ss = str(_val(row, idx, m["ss"])).strip()
-                if not ss:
-                    raise ValueError("SS vazia")
-                actual = _actual_segment(segment, row, idx)
-                details = read_vehicle_details(row, vehicle_columns)
-                key = (plate, ss)
-                vehicle, _ = Vehicle.objects.get_or_create(
-                    plate=plate,
-                    defaults={
-                        "segment": actual,
-                        "model": details["model"],
-                    },
-                )
-                # The vehicle has a unique plate; its current segment is refreshed on import.
-                if vehicle.segment != actual:
-                    if (
-                        Episode.objects.filter(
-                            vehicle=vehicle, closed_at__isnull=True, is_deleted=False
-                        )
-                        .exclude(service_order=ss)
-                        .exists()
-                    ):
-                        raise ValueError(
-                            "Placa já possui episódio ativo em outro segmento; revisar antes de transferir."
-                        )
-                    vehicle.segment = actual
-                    vehicle.save(update_fields=["segment", "updated_at"])
-                if details["model"] and vehicle.model != details["model"]:
-                    vehicle.model = details["model"]
-                    vehicle.save(update_fields=["model", "updated_at"])
-                region_code = str(_val(row, idx, m["region"])).strip() or "SEM-DISTRITO"
-                region, _ = Region.objects.get_or_create(
-                    code=region_code, defaults={"name": region_code}
-                )
-                tax = _tax(_val(row, idx, m["tax"]))
-                supplier = None
-                if tax and tax != "00000000000000":
-                    name = str(_val(row, idx, m["supplier"])).strip() or tax
-                    supplier, _ = Supplier.objects.get_or_create(
-                        tax_id=tax,
+                with transaction.atomic():
+                    plate = normalize_plate(str(_val(row, idx, m["plate"])))
+                    ss = str(_val(row, idx, m["ss"])).strip()
+                    if not ss:
+                        raise ValueError("SS vazia")
+                    actual = _actual_segment(segment, row, idx)
+                    details = read_vehicle_details(row, vehicle_columns)
+                    key = (plate, ss)
+                    vehicle, _ = Vehicle.objects.get_or_create(
+                        plate=plate,
                         defaults={
-                            "legal_name": name[:180],
-                            "display_name": name[:140],
-                            "region": region,
-                            "city": str(_val(row, idx, m["city"]))[:100],
+                            "segment": actual,
+                            "model": details["model"],
                         },
                     )
-                    # Preserve network owner, manually assigned owner and existing supplier identity.
-                    if branch_column:
-                        update_activity_branch(
-                            supplier, str(_val(row, idx, branch_column)), now
-                        )
-                stage_name = str(_val(row, idx, m["stage"])).strip() or "SEM ETAPA"
-                stage, _ = Stage.objects.get_or_create(name=stage_name[:100])
-                status, _ = Status.objects.get_or_create(
-                    name=stage_name[:100], defaults={"stage": stage}
-                )
-                days = _int(_val(row, idx, m["days"]))
-                defaults = {
-                    "region": region,
-                    "supplier": supplier,
-                    "stage": stage,
-                    "status": status,
-                    "entry_at": now - timedelta(days=days),
-                    "created_by": user,
-                }
-                episode, created = Episode.objects.get_or_create(
-                    vehicle=vehicle,
-                    service_order=ss,
-                    closed_at__isnull=True,
-                    defaults=defaults,
-                )
-                episode.bi_idle_days = days
-                episode.bi_last_sync = now
-                episode.bi_present = True
-                for field in IMPORTED_DETAIL_FIELDS:
-                    setattr(episode, field, details[field])
-                episode.region = region
-                episode.supplier = supplier
-                episode.stage = stage
-                episode.status = status
-                episode.main_service = str(_val(row, idx, m["service"]))[:100]
-                if segment == "RAC":
-                    episode.segment_detail = str(_val(row, idx, "Grupo RAC"))[:80]
-                    episode.expected_at = (
-                        _date(_val(row, idx, "Previsão Conclusão Serviço"))
-                        or episode.expected_at
+                    # The vehicle has a unique plate; its current segment is refreshed on import.
+                    if vehicle.segment != actual:
+                        if (
+                            Episode.objects.filter(
+                                vehicle=vehicle,
+                                closed_at__isnull=True,
+                                is_deleted=False,
+                            )
+                            .exclude(service_order=ss)
+                            .exists()
+                        ):
+                            raise ValueError(
+                                "Placa já possui episódio ativo em outro segmento; revisar antes de transferir."
+                            )
+                        vehicle.segment = actual
+                        vehicle.save(update_fields=["segment", "updated_at"])
+                    if details["model"] and vehicle.model != details["model"]:
+                        vehicle.model = details["model"]
+                        vehicle.save(update_fields=["model", "updated_at"])
+                    region_code = (
+                        str(_val(row, idx, m["region"])).strip() or "SEM-DISTRITO"
                     )
-                else:
-                    episode.segment_detail = str(_val(row, idx, "Segmento Detalhado"))[
-                        :80
-                    ]
-                episode.save()
+                    region, _ = Region.objects.get_or_create(
+                        code=region_code, defaults={"name": region_code}
+                    )
+                    raw_tax = _val(row, idx, m["tax"])
+                    tax = _tax(raw_tax)
+                    supplier, supplier_created = None, False
+                    name = str(_val(row, idx, m["supplier"])).strip()
+                    city = str(
+                        _val(row, idx, source_columns["city"] or m["city"])
+                    ).strip()
+                    state = str(_val(row, idx, source_columns["state"])).strip().upper()
+                    state = (
+                        state
+                        if len(state) == 2 and state.isascii() and state.isalpha()
+                        else ""
+                    )
+                    raw_technician = _val(row, idx, source_columns["technician"])
+                    branch = str(_val(row, idx, branch_column)).strip()
+                    if tax:
+                        name = name or tax
+                        supplier, supplier_created = supplier_resolver.resolve(
+                            tax,
+                            defaults={
+                                "legal_name": name[:180],
+                                "display_name": name[:140],
+                                "region": region,
+                                "city": city[:100],
+                                "state": state,
+                            },
+                        )
+                        # Preserve network owner, manually assigned owner and existing supplier identity.
+                        if branch_column:
+                            update_activity_branch(
+                                supplier, str(_val(row, idx, branch_column)), now
+                            )
+                    stage_name = str(_val(row, idx, m["stage"])).strip() or "SEM ETAPA"
+                    stage, _ = Stage.objects.get_or_create(name=stage_name[:100])
+                    status, _ = Status.objects.get_or_create(
+                        name=stage_name[:100], defaults={"stage": stage}
+                    )
+                    days = _int(_val(row, idx, m["days"]))
+                    defaults = {
+                        "region": region,
+                        "supplier": supplier,
+                        "stage": stage,
+                        "status": status,
+                        "entry_at": now - timedelta(days=days),
+                        "created_by": user,
+                    }
+                    episode, created = Episode.objects.get_or_create(
+                        vehicle=vehicle,
+                        service_order=ss,
+                        closed_at__isnull=True,
+                        defaults=defaults,
+                    )
+                    episode.bi_idle_days = days
+                    episode.bi_last_sync = now
+                    episode.bi_present = True
+                    for field in IMPORTED_DETAIL_FIELDS:
+                        setattr(episode, field, details[field])
+                    episode.region = region
+                    episode.supplier = supplier
+                    episode.stage = stage
+                    episode.status = status
+                    episode.main_service = str(_val(row, idx, m["service"]))[:100]
+                    if segment == "RAC":
+                        episode.segment_detail = str(_val(row, idx, "Grupo RAC"))[:80]
+                        episode.expected_at = (
+                            _date(_val(row, idx, "Previsão Conclusão Serviço"))
+                            or episode.expected_at
+                        )
+                    else:
+                        episode.segment_detail = str(
+                            _val(row, idx, "Segmento Detalhado")
+                        )[:80]
+                    episode.save()
+                if supplier:
+                    supplier_resolver.remember(tax, supplier)
+                    supplier_records.add(
+                        supplier=supplier,
+                        created=supplier_created,
+                        row_number=number,
+                        name=name,
+                        region=region,
+                        city=city,
+                        state=state,
+                        branch=branch,
+                        raw_technician=raw_technician,
+                    )
+                invalid_supplier_tax += int(bool(str(raw_tax).strip()) and not tax)
+                missing_supplier_tax += int(not str(raw_tax).strip())
                 current[actual].add(key)
                 attribution[actual][key] = {
                     "region_id": region.pk,
@@ -382,6 +460,12 @@ def confirm(job, sheet, user):
             "sheet": ws.title,
         }
         job.save()
+        job.summary.update(save_supplier_sources(job, ws.title, supplier_records, user))
+        job.summary.update(
+            invalid_supplier_tax=invalid_supplier_tax,
+            missing_supplier_tax=missing_supplier_tax,
+        )
+        job.save(update_fields=["summary"])
         save_first_daily_bases(job, segments, attribution)
         reconcile_deliveries(job, segments, current)
         return job.summary

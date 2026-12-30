@@ -1,7 +1,7 @@
 """One reference per normalized CNPJ; original suppliers and imports remain intact."""
 
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import hashlib
 import json
 import re
@@ -55,6 +55,7 @@ class RegistryRow:
     archived: bool
     regions: list
     reviewable: bool
+    registrations: list = field(default_factory=list)
 
     @property
     def status_label(self):
@@ -72,6 +73,7 @@ class RegistryRow:
 
 def _group_row(tax_id, members, reference, latest_batch_id):
     sources = []
+    registrations = []
     normalized_tax = complete_tax_id(tax_id)
     reviewable = bool(normalized_tax and int(normalized_tax))
 
@@ -162,6 +164,18 @@ def _group_row(tax_id, members, reference, latest_batch_id):
                 seen_at=catalog.imported_at,
                 considered=current,
             )
+        daily = getattr(supplier, "import_source", None)
+        if daily and daily.import_job.state == "done" and daily.import_job.confirmed_at:
+            registrations.append(daily)
+            for candidate in daily.technician_candidates:
+                add(
+                    supplier,
+                    candidate["spelling"],
+                    "daily",
+                    f"Importar planilha · {daily.import_job.segment}",
+                    file=daily.import_job.original_name,
+                    seen_at=daily.observed_at,
+                )
 
     grouped = defaultdict(list)
     for source in sources:
@@ -288,8 +302,12 @@ def _group_row(tax_id, members, reference, latest_batch_id):
         origin,
         aliases,
         all(m.is_deleted for m in members),
-        sorted({m.region.code for m in members if m.region_id}),
+        sorted(
+            {m.region.code for m in members if m.region_id}
+            | {code for source in registrations for code in source.districts}
+        ),
         reviewable,
+        registrations,
     )
 
 
@@ -322,7 +340,9 @@ def registry_rows():
     }
     groups = defaultdict(list)
     for supplier in (
-        Supplier.all_objects.select_related("owner", "region", "nps_catalog")
+        Supplier.all_objects.select_related(
+            "owner", "region", "nps_catalog", "import_source__import_job"
+        )
         .only(
             "id",
             "tax_id",
@@ -347,6 +367,24 @@ def registry_rows():
             "nps_catalog__source_name",
             "nps_catalog__imported_at",
             "nps_catalog__import_batch_id",
+            "import_source__id",
+            "import_source__supplier_id",
+            "import_source__import_job_id",
+            "import_source__observed_at",
+            "import_source__sheet",
+            "import_source__row_numbers",
+            "import_source__display_name",
+            "import_source__city",
+            "import_source__state",
+            "import_source__districts",
+            "import_source__activity_branch",
+            "import_source__technician_candidates",
+            "import_source__technician_name",
+            "import_source__import_job__id",
+            "import_source__import_job__original_name",
+            "import_source__import_job__segment",
+            "import_source__import_job__state",
+            "import_source__import_job__confirmed_at",
         )
         .order_by("pk")
     ):

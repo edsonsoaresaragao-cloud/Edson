@@ -4,8 +4,9 @@ import re
 import unicodedata
 from urllib.parse import urlencode
 
-from django.db.models import Q
+from django.db.models import F, Q
 from .segments import normalize_segment, segment_label
+from .tax_ids import unmasked_tax_expression
 
 FILTER_KEYS = ("regiao", "tecnico", "fornecedor", "segmento")
 SEGMENTS = {"GF": "Gestão de Frotas", "RAC": "Locação diária", "MEOO": "Assinatura"}
@@ -117,9 +118,17 @@ def apply_episode_filters(episodes, params, include_search=True):
                     for query in queries
                 )
             ]
-        episodes = episodes.filter(
-            Q(supplier__tax_id__in=taxes) | Q(supplier_id__in=matches)
-        )
+        if taxes:
+            episodes = episodes.alias(
+                filter_supplier_tax=unmasked_tax_expression(F("supplier__tax_id"))
+            )
+            episodes = episodes.filter(
+                Q(supplier__tax_id__in=taxes)
+                | Q(filter_supplier_tax__in=taxes)
+                | Q(supplier_id__in=matches)
+            )
+        else:
+            episodes = episodes.filter(supplier_id__in=matches)
     query = params.get("q", "").strip() if include_search else ""
     if query:
         episodes = episodes.filter(
@@ -155,7 +164,8 @@ def build_filter_data(authorized_episodes, selected):
     for row in rows.iterator():
         region = str(row["region_id"])
         technician = row["technician_name"]
-        supplier = row["supplier__tax_id"] or ""
+        raw_tax = row["supplier__tax_id"] or ""
+        supplier = complete_tax_id(raw_tax) or raw_tax
         segment = row["vehicle__segment"]
         fields["regiao"][region] = {
             "value": region,

@@ -68,6 +68,11 @@ def plate_counts(episodes):
     )
 
 
+def csv_text(value):
+    text = str(value or "")
+    return "'" + text if text.lstrip().startswith(("=", "+", "-", "@")) else text
+
+
 def monitoring_page(episodes, params):
     latest_comment = Update.objects.filter(episode_id=OuterRef("pk")).order_by(
         "-created_at", "-pk"
@@ -201,18 +206,14 @@ def export_csv(request):
         w.writerow(
             [
                 e.vehicle.plate,
-                e.service_order,
-                e.region.code,
-                e.supplier or "",
+                csv_text(e.service_order),
+                csv_text(e.region.code),
+                csv_text(e.supplier),
                 e.operational_criticality,
                 e.bi_idle_days,
                 e.vehicle.get_segment_display(),
                 monitoring_state(e),
-                (
-                    "'" + e.technician_name
-                    if e.technician_name.lstrip().startswith(("=", "+", "-", "@"))
-                    else e.technician_name
-                ),
+                csv_text(e.technician_name),
             ]
         )
     return resp

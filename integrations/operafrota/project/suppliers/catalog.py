@@ -13,6 +13,7 @@ from vehicles.validators import normalize_plate
 from vehicles.technicians import (
     confirmed_supplier_technician,
     with_supplier_technicians,
+    daily_supplier_technician,
 )
 from .models import SupplierNPSCatalog
 
@@ -139,7 +140,9 @@ def supplier_identity(supplier, *, nps_only=False):
             city=_text(catalog.city) if catalog else "",
             state=_text(catalog.state) if catalog else "",
             district=_text(catalog.district) if catalog else "",
-            owner_name=confirmed or (_text(catalog.owner_name) if catalog else ""),
+            owner_name=confirmed
+            or (_text(catalog.owner_name) if catalog else "")
+            or daily_supplier_technician(supplier),
         )
     district = _text(catalog.district) if catalog else ""
     if search_text(district).replace("-", "") == "semdistrito":
@@ -169,7 +172,7 @@ def supplier_identity(supplier, *, nps_only=False):
         city=city,
         state=state,
         district=district,
-        owner_name=confirmed or owner_name,
+        owner_name=confirmed or owner_name or daily_supplier_technician(supplier),
     )
 
 

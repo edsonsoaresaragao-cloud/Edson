@@ -1,16 +1,15 @@
 """One confirmed technician by CNPJ, inherited without changing access portfolios."""
 
 from django.db.models import Case, CharField, F, OuterRef, Subquery, Value, When
-from django.db.models.functions import Coalesce, Concat, NullIf, Replace, Trim
+from django.db.models.functions import Coalesce, Concat, NullIf, Trim
 from suppliers.models import SupplierTechnicianReference
+from .tax_ids import unmasked_tax_expression
 
 UNASSIGNED_TECHNICIAN = "Sem responsável"
 
 
 def _confirmed_name(tax_field):
-    tax = OuterRef(tax_field)
-    for character in (".", "/", "-", " ", "\t", "\r", "\n", "\u00a0"):
-        tax = Replace(tax, Value(character), Value(""))
+    tax = unmasked_tax_expression(OuterRef(tax_field))
     return Subquery(
         SupplierTechnicianReference.objects.filter(tax_id=tax, technician__isnull=False)
         .order_by()
@@ -20,7 +19,33 @@ def _confirmed_name(tax_field):
 
 
 def with_supplier_technicians(suppliers):
-    return suppliers.annotate(confirmed_technician_name=_confirmed_name("tax_id"))
+    return suppliers.annotate(
+        confirmed_technician_name=_confirmed_name("tax_id"),
+        imported_technician_name=_daily_name(""),
+    )
+
+
+def _daily_name(prefix):
+    return Case(
+        When(
+            **{
+                f"{prefix}import_source__import_job__state": "done",
+                f"{prefix}import_source__import_job__confirmed_at__isnull": False,
+            },
+            then=NullIf(Trim(F(f"{prefix}import_source__technician_name")), Value("")),
+        ),
+        default=Value(None),
+        output_field=CharField(),
+    )
+
+
+def daily_supplier_technician(supplier):
+    if hasattr(supplier, "imported_technician_name"):
+        return supplier.imported_technician_name or ""
+    source = getattr(supplier, "import_source", None)
+    if source and source.import_job.state == "done" and source.import_job.confirmed_at:
+        return source.technician_name
+    return ""
 
 
 def confirmed_supplier_technician(supplier):
@@ -45,7 +70,11 @@ def supplier_technician_name(supplier):
         return name
     if supplier.owner_id:
         return supplier.owner.get_full_name().strip() or supplier.owner.get_username()
-    return supplier.owner_source_name.strip() or UNASSIGNED_TECHNICIAN
+    return (
+        supplier.owner_source_name.strip()
+        or daily_supplier_technician(supplier)
+        or UNASSIGNED_TECHNICIAN
+    )
 
 
 def with_technician_names(episodes):
@@ -64,6 +93,7 @@ def with_technician_names(episodes):
     )
     imported_name = Coalesce(
         NullIf(Trim(F("supplier__owner_source_name")), Value("")),
+        _daily_name("supplier__"),
         Value(UNASSIGNED_TECHNICIAN),
         output_field=CharField(),
     )
