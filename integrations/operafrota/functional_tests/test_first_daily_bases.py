@@ -36,7 +36,7 @@ class FirstDailyBaseTests(TestCase):
         return self.confirm_at(self.upload(rows, segment=segment), moment)
 
     def report(self, **values):
-        params = {"semana": "2026-12-21", "mes": "2026-12", "segmento": "GF", **values}
+        params = {"semana": "2026-12-14", "mes": "2026-12", "segmento": "GF", **values}
         response = self.client.get(reverse("suppliers:evolution"), params)
         self.assertEqual(response.status_code, 200)
         return response
@@ -67,7 +67,7 @@ class FirstDailyBaseTests(TestCase):
             dict(DailySnapshot.objects.values_list("snapshot_date__day", "stock")),
             {20: 2, 21: 1},
         )
-        day = self.report().context["week"]["days"][0]
+        day = self.report().context["week"]["days"][-1]
         self.assertEqual((day["added"], day["removed"]), (1, 0))
         self.assertEqual(day["baseline"].day, 20)
 
@@ -79,7 +79,7 @@ class FirstDailyBaseTests(TestCase):
             "2026-12-21T09:00:00-03:00", ["RAA1A11", "RAC1A11"], segment="RAC"
         )
         self.source("2026-12-21T17:00:00-03:00", ["RAB1A11"], segment="RAC")
-        day = self.report(segmento=["GF", "RAC"]).context["week"]["days"][0]
+        day = self.report(segmento=["GF", "RAC"]).context["week"]["days"][-1]
         self.assertEqual((day["added"], day["removed"]), (2, 0))
         self.assertEqual(
             list(
@@ -132,7 +132,7 @@ class FirstDailyBaseTests(TestCase):
         self.assertEqual(FirstDailySnapshot.objects.get().source_id, first.pk)
         self.assertTrue(DailySnapshot.objects.filter(segment="MEOO", stock=1).exists())
         self.assertFalse(
-            self.report(segmento="ASSINATURA").context["week"]["days"][0]["available"]
+            self.report(segmento="ASSINATURA").context["week"]["days"][-1]["available"]
         )
 
     def test_same_timestamp_uses_lowest_confirmed_job_id(self):
@@ -154,7 +154,7 @@ class FirstDailyBaseTests(TestCase):
             ),
             [(0, True), (0, True)],
         )
-        day = self.report().context["week"]["days"][0]
+        day = self.report().context["week"]["days"][-1]
         self.assertTrue(day["available"])
         self.assertEqual((day["added"], day["removed"]), (0, 0))
 
@@ -167,7 +167,7 @@ class FirstDailyBaseTests(TestCase):
             ),
             [20, 21],
         )
-        day = self.report().context["week"]["days"][0]
+        day = self.report().context["week"]["days"][-1]
         self.assertEqual((day["added"], day["removed"]), (1, 1))
 
     def test_archived_first_files_are_recovered_without_touching_current_or_latest_data(
@@ -213,7 +213,7 @@ class FirstDailyBaseTests(TestCase):
         base = FirstDailySnapshot.objects.get(snapshot_date__day=20)
         self.assertEqual(base.source_id, previous.pk)
         self.assertFalse(base.attribution_captured)
-        self.assertFalse(self.report().context["week"]["days"][0]["available"])
+        self.assertFalse(self.report().context["week"]["days"][-1]["available"])
 
     def test_a_first_source_with_different_stock_is_unavailable(self):
         previous, later, _, _ = self.setup_two_days()
@@ -233,17 +233,17 @@ class FirstDailyBaseTests(TestCase):
         for job in ImportJob.objects.all():
             job.stored_file.delete(save=False)
         before = list(FirstDailySnapshot.objects.values())
-        day = self.report().context["week"]["days"][0]
+        day = self.report().context["week"]["days"][-1]
         self.assertEqual((day["added"], day["removed"]), (1, 0))
         self.assertEqual(list(FirstDailySnapshot.objects.values()), before)
 
-    def test_missing_yesterday_does_not_compare_with_an_older_day(self):
-        self.source("2026-12-19T08:00:00-03:00", ["GFA1A11"])
-        self.source("2026-12-21T08:00:00-03:00", ["GFB1A11"])
-        day = self.report().context["week"]["days"][0]
+    def test_missing_next_day_does_not_compare_with_a_later_day(self):
+        self.source("2026-12-20T08:00:00-03:00", ["GFA1A11"])
+        self.source("2026-12-22T08:00:00-03:00", ["GFB1A11"])
+        day = self.report().context["week"]["days"][-1]
         self.assertFalse(day["available"])
         self.assertIsNone(day["baseline"])
-        self.assertIn("dia anterior", day["reason"])
+        self.assertIn("dia seguinte", day["reason"])
 
     def test_page_explains_first_files_and_repeated_upload_policy(self):
         response = self.report()
