@@ -12,7 +12,7 @@
 .evolution-periods .errorlist { padding-left: 18px; margin-top: 8px; color: var(--danger); }
 .evolution-section-heading { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin: 28px 0 16px; }
 .evolution-section-heading h2 { margin: 0 0 6px; font-size: 21px; }
-.evolution-section-heading p, .evolution-chart-panel > p, .evolution-month-summary p { color: var(--muted); font-size: 12px; margin: 0; }
+.evolution-section-heading p, .evolution-chart-panel > p, .evolution-chart-heading p, .evolution-month-summary p { color: var(--muted); font-size: 12px; margin: 0; }
 .evolution-status { color: var(--muted); background: var(--surface-soft); border: 1px solid var(--line); border-radius: 7px; padding: 9px 12px; font-size: 11px; }
 .evolution-summary { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 14px; margin-bottom: 18px; }
 .evolution-summary .stat-card > small { color: var(--muted); font-size: 11px; }
@@ -20,6 +20,10 @@
 .evolution-removed { color: var(--evolution-removed) !important; }
 .evolution-chart-panel { padding: 20px; margin-bottom: 18px; }
 .evolution-chart-panel h3, .evolution-month-summary h3 { font-size: 16px; margin: 0 0 7px; }
+.evolution-chart-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; flex-wrap: wrap; }
+.evolution-chart-heading > div { flex: 1 1 320px; min-width: 0; }
+.evolution-chart-toggle { flex: 0 0 auto; white-space: nowrap; }
+.evolution-chart-toggle[hidden] { display: none !important; }
 .evolution-chart { position: relative; min-height: 240px; height: 260px; margin-top: 15px; }
 .evolution-table-panel { overflow: hidden; }
 .evolution-week-table { min-width: 1160px; }
