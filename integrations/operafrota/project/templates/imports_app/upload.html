@@ -1,1 +1,11 @@
-{% extends 'base.html' %}{% block content %}<h1 class="h3">Importar planilha</h1><div class="alert alert-warning">Use uma cópia protegida. A prévia não grava episódios nem fornecedores. Ao confirmar, novos CNPJs válidos serão cadastrados automaticamente na Base única de fornecedores.</div><form method="post" enctype="multipart/form-data" class="card card-body">{% csrf_token %}{{ form.as_p }}<button class="btn btn-primary">Gerar prévia</button></form>{% endblock %}
+{% extends 'base.html' %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center gap-3 flex-wrap mb-3">
+  <h1 class="h3 mb-0">Importar planilha</h1>
+  <a class="btn btn-outline-secondary" href="{% url 'imports_app:history' %}">Histórico de importações</a>
+</div>
+<div class="alert alert-warning">Use uma cópia protegida. A prévia não grava episódios nem fornecedores. Ao confirmar, novos CNPJs válidos serão cadastrados automaticamente na Base única de fornecedores.</div>
+<form method="post" enctype="multipart/form-data" class="card card-body">
+  {% csrf_token %}{{ form.as_p }}<button class="btn btn-primary">Gerar prévia</button>
+</form>
+{% endblock %}
