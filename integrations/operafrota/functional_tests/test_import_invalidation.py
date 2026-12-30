@@ -130,12 +130,12 @@ class ImportInvalidationTests(TestCase):
         )
         report = self.client.get(
             reverse("suppliers:evolution"),
-            {"semana": "2026-12-21", "mes": "2026-12", "segmento": "GF"},
+            {"semana": "2026-12-14", "mes": "2026-12", "segmento": "GF"},
         )
         self.assertEqual(
             (
-                report.context["week"]["days"][0]["added"],
-                report.context["week"]["days"][0]["removed"],
+                report.context["week"]["days"][-1]["added"],
+                report.context["week"]["days"][-1]["removed"],
             ),
             (1, 1),
         )
@@ -211,7 +211,11 @@ class ImportInvalidationTests(TestCase):
             reverse("suppliers:evolution"),
             {"semana": "2026-12-21", "mes": "2026-12", "segmento": "GF"},
         )
-        self.assertFalse(report.context["week"]["days"][1]["available"])
+        self.assertFalse(report.context["week"]["days"][0]["available"])
+        before = report.context["month"]["days"][19]
+        self.assertEqual(before["date"].isoformat(), "2026-12-20")
+        self.assertFalse(before["available"])
+        self.assertIn("dia seguinte", before["reason"])
 
     def test_mixed_gf_is_replaced_as_a_family_without_inventing_subscription(self):
         bad = self.source(21, ["GFA1A11", "ASG1A11"], kinds={"ASG1A11": "ASSINATURA"})
