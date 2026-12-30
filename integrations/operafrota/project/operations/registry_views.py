@@ -179,6 +179,24 @@ def supplier_registry_export(request):
     )
     workbook = Workbook()
     main, sources = workbook.active, workbook.create_sheet("Fontes")
+    daily = workbook.create_sheet("Importação diária")
+    daily.append(
+        [
+            "Fornecedor",
+            "CNPJ",
+            "Segmento do arquivo",
+            "Arquivo",
+            "Aba",
+            "Linhas",
+            "Confirmação",
+            "Técnico único na planilha",
+            "Nomes na fonte",
+            "Regiões na planilha",
+            "Cidade",
+            "UF",
+            "Ramo",
+        ]
+    )
     main.title = "Base única"
     main.append(
         [
@@ -204,7 +222,7 @@ def supplier_registry_export(request):
             "Nome considerado",
             "Grafia original",
             "Origem",
-            "Arquivo NPS",
+            "Arquivo de origem",
             "Data da fonte",
             "Usada na decisão automática",
             "Usuário vinculado ativo",
@@ -243,6 +261,27 @@ def supplier_registry_export(request):
                 str(ref.technician_id) if ref and ref.technician_id else "",
             ],
         )
+        for registration in row.registrations:
+            append_text(
+                daily,
+                [
+                    registration.display_name,
+                    row.tax_id,
+                    registration.import_job.segment,
+                    registration.import_job.original_name,
+                    registration.sheet,
+                    ", ".join(map(str, registration.row_numbers)),
+                    str(registration.observed_at),
+                    registration.technician_name,
+                    ", ".join(
+                        c["spelling"] for c in registration.technician_candidates
+                    ),
+                    ", ".join(registration.districts),
+                    registration.city,
+                    registration.state,
+                    registration.activity_branch,
+                ],
+            )
         for source in row.sources:
             append_text(
                 sources,
@@ -268,6 +307,7 @@ def supplier_registry_export(request):
         "Grafias que diferem apenas em maiúsculas, acentos ou espaços são agrupadas, sem editar as fontes.",
         "Revisões do administrador são separadas dos cadastros originais e não transferem carteiras nem permissões.",
         "O técnico confirmado no cadastro por NDE é herdado por CNPJ nas telas, filtros e relatórios do OperaFrota.",
+        "Novos CNPJs válidos são cadastrados ao confirmar Importar planilha RAC/GF. A prévia não altera cadastros; campos ausentes não são inventados.",
         "Vínculos manuais ativos têm prioridade; em seguida, vínculo ativo único; conflitos sem decisão ficam pendentes.",
         "NPS anterior/legado é informativo. O nome Giancarlo Nunes importado sem vínculo exige validação porque também é padrão do código.",
         "Mudanças nas fontes sinalizam revisão pendente e preservam a referência confirmada. Editar um técnico atualiza os CNPJs vinculados.",

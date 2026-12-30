@@ -121,6 +121,25 @@ class SupplierNPSCatalog(models.Model):
     latest_nps_responses = models.PositiveIntegerField(default=0)
 
 
+class SupplierImportSource(models.Model):
+    """Latest confirmed daily workbook metadata; original files remain on ImportJob."""
+
+    supplier = models.OneToOneField(
+        "vehicles.Supplier", on_delete=models.PROTECT, related_name="import_source"
+    )
+    import_job = models.ForeignKey("imports_app.ImportJob", on_delete=models.PROTECT)
+    observed_at = models.DateTimeField(db_index=True)
+    sheet = models.CharField(max_length=255)
+    row_numbers = models.JSONField(default=list)
+    display_name = models.CharField(max_length=180, blank=True)
+    city = models.CharField(max_length=100, blank=True)
+    state = models.CharField(max_length=2, blank=True)
+    districts = models.JSONField(default=list)
+    activity_branch = models.CharField(max_length=100, blank=True)
+    technician_name = models.CharField(max_length=150, blank=True)
+    technician_candidates = models.JSONField(default=list)
+
+
 class Technician(models.Model):
     name = models.CharField("Nome do técnico", max_length=150)
     name_key = models.CharField(max_length=300, editable=False)
