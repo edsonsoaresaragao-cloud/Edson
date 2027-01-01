@@ -8,6 +8,7 @@ from django.utils import timezone
 
 from tracking.models import Episode, Status, Update
 from tracking.services import register_update
+from tracking.deliveries import confirm_delivery
 from . import test_technician_filters as fixtures
 
 
@@ -46,27 +47,39 @@ class PartsHistoryTests(TestCase):
         self.assertContains(refreshed, "Aguardando retorno da oficina")
         self.assertNotContains(refreshed, "FALTAM PARA-CHOQUE")
 
-    def test_only_parts_status_has_the_balloon_and_missing_history_is_explicit(self):
+    def test_all_statuses_have_the_same_balloon_and_missing_history_is_explicit(self):
         self.update(self.b, "COMENTÁRIO DE SITUAÇÃO DIFERENTE")
         response = self.monitoring()
-        self.assertContains(response, "data-parts-history", count=1)
+        self.assertContains(response, "data-parts-history", count=6)
         self.assertContains(response, "Nenhuma atualização registrada.")
-        self.assertNotContains(response, "COMENTÁRIO DE SITUAÇÃO DIFERENTE")
-        for name in ("PECAS", " peças "):
+        self.assertContains(response, "COMENTÁRIO DE SITUAÇÃO DIFERENTE")
+        for name in (
+            "PEÇAS",
+            "PECAS",
+            " peças ",
+            "EM SERVIÇO",
+            "ORÇAMENTO/DIAGNÓSTICO",
+            "APROVAÇÃO DE ORÇAMENTOS",
+        ):
             with self.subTest(name=name):
                 self.parts.name = name
                 self.parts.save()
-                self.assertContains(self.monitoring(), "data-parts-history", count=1)
-        self.parts.name = "EM SERVIÇO"
-        self.parts.save()
-        self.assertNotContains(self.monitoring(), "data-parts-history")
+                selected = self.monitoring(q=self.a1.vehicle.plate)
+                self.assertContains(selected, "data-parts-history", count=1)
+                self.assertEqual(
+                    selected.context["page"][0].parts_history_tooltip,
+                    "Último monitoramento\nNenhuma atualização registrada.",
+                )
+                self.assertContains(selected, "parts-history-trigger")
 
     def test_empty_latest_description_does_not_fall_back_to_an_older_update(self):
-        self.update(self.a1, "NÃO REUTILIZAR LISTA ANTIGA")
-        self.update(self.a1, " \n ")
-        response = self.monitoring(q=self.a1.vehicle.plate)
-        self.assertContains(response, "Última atualização sem descrição.")
-        self.assertNotContains(response, "NÃO REUTILIZAR LISTA ANTIGA")
+        for episode in (self.a1, self.b):
+            with self.subTest(status=episode.status.name):
+                self.update(episode, "NÃO REUTILIZAR LISTA ANTIGA")
+                self.update(episode, " \n ")
+                response = self.monitoring(q=episode.vehicle.plate)
+                self.assertContains(response, "Última atualização sem descrição.")
+                self.assertNotContains(response, "NÃO REUTILIZAR LISTA ANTIGA")
 
     def test_history_is_scoped_to_the_same_episode_when_the_plate_has_two_orders(self):
         self.update(self.a1, "PEÇAS DA PRIMEIRA SS")
@@ -75,7 +88,7 @@ class PartsHistoryTests(TestCase):
             service_order="SS-OUTRA",
             region=self.north,
             supplier=self.supplier_a,
-            status=self.parts,
+            status=self.status,
             stage=self.stage,
             entry_at=timezone.now(),
             created_by=self.admin,
@@ -103,8 +116,6 @@ class PartsHistoryTests(TestCase):
         )
 
     def test_unauthorized_or_inactive_history_is_not_rendered(self):
-        self.b.status = self.parts
-        self.b.save()
         self.update(self.b, "HISTÓRICO DE OUTRA CARTEIRA")
         self.client.force_login(self.owner)
         self.assertNotContains(self.monitoring(), "HISTÓRICO DE OUTRA CARTEIRA")
@@ -120,7 +131,7 @@ class PartsHistoryTests(TestCase):
     def test_full_page_loads_latest_comments_without_one_query_per_row(self):
         for index in range(25):
             episode = self.episode(f"PEC{index:04d}", self.supplier_a)
-            episode.status = self.parts
+            episode.status = self.parts if index % 2 else self.status
             episode.save()
             self.update(episode, f"Falta farol {index}")
         with CaptureQueriesContext(connection) as queries:
@@ -130,3 +141,15 @@ class PartsHistoryTests(TestCase):
             query for query in queries if '"tracking_update"' in query["sql"]
         ]
         self.assertLessEqual(len(history_reads), 2)
+
+    def test_deliveries_use_the_same_balloon_for_a_non_parts_status(self):
+        confirm_delivery(
+            episode=self.b,
+            user=self.admin,
+            comment="CONTATO DA ENTREGA EM OUTRO STATUS",
+        )
+        response = self.client.get(reverse("vehicles:deliveries"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "data-parts-history", count=1)
+        self.assertContains(response, "CONTATO DA ENTREGA EM OUTRO STATUS")
+        self.assertContains(response, self.b.status.name)

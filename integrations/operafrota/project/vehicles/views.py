@@ -20,7 +20,6 @@ from .filtering import (
     apply_episode_filters,
     operation_filter_context,
     parameter_query,
-    search_text,
 )
 from .segments import segment_label
 from .metrics import plate_counts, plate_summary_context
@@ -80,14 +79,13 @@ def monitoring_page(episodes, params):
     page = Paginator(episodes, 25).get_page(params.get("page"))
     for e in page.object_list:
         e.monitoring_state = monitoring_state(e)
-        if search_text(e.status.name).strip() == "pecas":
-            comment = e.latest_monitoring_comment
-            description = (
-                "Nenhuma atualização registrada."
-                if comment is None
-                else (comment.strip() or "Última atualização sem descrição.")
-            )
-            e.parts_history_tooltip = f"Último monitoramento\n{description}"
+        comment = e.latest_monitoring_comment
+        description = (
+            "Nenhuma atualização registrada."
+            if comment is None
+            else (comment.strip() or "Última atualização sem descrição.")
+        )
+        e.parts_history_tooltip = f"Último monitoramento\n{description}"
     return page
 
 
