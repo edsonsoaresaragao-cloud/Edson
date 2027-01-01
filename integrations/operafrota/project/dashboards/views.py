@@ -1,11 +1,19 @@
 from django.contrib.auth.decorators import login_required, permission_required
 from django.db.models import Q, Max
 from django.shortcuts import render
+from django.urls import reverse
 from django.utils import timezone
 from vehicles.models import Supplier
 from accounts.access import visible_episodes
 from vehicles.technicians import with_technician_names
-from vehicles.filtering import apply_episode_filters, operation_filter_context
+from vehicles.filtering import (
+    FILTER_KEYS,
+    apply_episode_filters,
+    operation_filter_context,
+    parameter_query,
+)
+from vehicles.metrics import plate_summary_context
+from tracking.criticality import CRITICALITY_LABELS, criticality_counts
 from .history import filtered_plate_history
 from .productivity import technician_productivity
 from .nps import nps_context
@@ -18,7 +26,7 @@ def dashboard(request):
     today = timezone.localdate()
     active = with_technician_names(
         visible_episodes(request.user)
-        .filter(closed_at__isnull=True, bi_present=True)
+        .filter(closed_at__isnull=True, bi_present=True, vehicle__is_deleted=False)
         .select_related("vehicle", "supplier", "supplier__owner", "region")
     )
     filter_context = operation_filter_context(active, request.GET)
@@ -28,9 +36,16 @@ def dashboard(request):
     active = apply_episode_filters(active, request.GET, include_search=False)
     current_plates = set(active.values_list("vehicle__plate", flat=True))
     history = filtered_plate_history(request.user, request.GET, current_plates)
-    plate_severity = (
-        active.order_by().values("vehicle_id").annotate(idle_days=Max("bi_idle_days"))
-    )
+    severity = criticality_counts(active)
+    criticality_urls = {
+        level: reverse("vehicles:list")
+        + "?"
+        + parameter_query(
+            {**filter_context["selected_filters"], "criticidade": level},
+            (*FILTER_KEYS, "criticidade"),
+        )
+        for level in CRITICALITY_LABELS
+    }
     owners = technician_productivity(active, now)
     thirty_days_ago = today - timezone.timedelta(days=30)
     supplier_ids = (
@@ -54,10 +69,12 @@ def dashboard(request):
             .values("vehicle_id")
             .distinct()
             .count(),
-            "grave": plate_severity.filter(idle_days__gte=60).count(),
-            "alta": plate_severity.filter(idle_days__gte=30, idle_days__lt=60).count(),
-            "media": plate_severity.filter(idle_days__gte=20, idle_days__lt=30).count(),
-            "baixa": plate_severity.filter(idle_days__lt=20).count(),
+            "grave": severity["severe"],
+            "alta": severity["high"],
+            "media": severity["medium"],
+            "baixa": severity["low"],
+            "criticality_urls": criticality_urls,
+            **plate_summary_context(active),
             "by_owner": owners,
             "visited": visited,
             "pending_visits": pending_visits,

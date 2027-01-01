@@ -7,6 +7,7 @@
 </div>
 {% endblock %}
 <form class="card filter-panel" id="monitor-filters" data-operation-filters>
+  {% if selected_criticality %}<input type="hidden" name="criticidade" value="{{ selected_criticality }}">{% endif %}
   {% if not delivery_date and request.GET.finalizada == "1" %}<input type="hidden" name="finalizada" value="1">{% endif %}<div class="filter-title">{% include 'corporate_access/components/icon.html' with name='filter' %} Encontrar acompanhamentos</div>
   <div class="monitor-filter-grid">
     <div class="filter-field"><label for="monitor-search">Placa / SS</label><input class="form-control" id="monitor-search" name="q" aria-label="Pesquisar placa ou SS" value="{{ request.GET.q }}" placeholder="Pesquisar placa ou SS"></div>
@@ -22,15 +23,8 @@
 {{ filter_data|json_script:"operation-filter-data" }}
 
 {% block monitoring_summary %}
-{% if supplier_q %}
-<div class="card p-3 mb-3 d-flex flex-row flex-wrap align-items-center justify-content-between gap-2" role="status" data-supplier-plate-count>
-  <div class="d-flex flex-wrap align-items-center gap-4">
-    <p class="mb-0"><span class="text-muted">Total</span> <strong class="fs-4">{{ filtered_plate_count }}</strong> placa{{ filtered_plate_count|pluralize }} encontrada{{ filtered_plate_count|pluralize }}</p>
-    {% for label, count in filtered_segment_counts.items %}<p class="mb-0"><span class="text-muted">{{ label }}</span> <strong class="fs-5" data-segment-count="{{ label }}">{{ count }}</strong></p>{% endfor %}
-  </div>
-  <small class="text-muted">Total nos filtros selecionados, em todas as páginas.</small>
-</div>
-{% endif %}
+{% if selected_criticality %}<p class="section-description" data-criticality-filter><strong>Criticidade: {{ criticality_label }}</strong> · <a href="{{ clear_criticality_url }}">Remover criticidade</a></p>{% endif %}
+{% include 'vehicles/_plate_summary.html' %}
 {% endblock %}
 
 <div class="table-responsive card" tabindex="0" role="region" aria-label="Lista de acompanhamentos"><table class="table align-middle mb-0">
