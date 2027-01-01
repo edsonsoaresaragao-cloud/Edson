@@ -2,7 +2,7 @@
 
 import re
 from datetime import date, datetime
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
 from vehicles.filtering import search_text
 
@@ -27,6 +27,7 @@ HEADERS = {
     "current_situation": ("situacao", "situacaoatual"),
     "agency": ("agencia",),
     "service_complexity": ("sergrcomplex", "graudecomplexidade"),
+    "maintenance_total": ("totalgastoemmanutencao",),
 }
 
 IMPORTED_DETAIL_FIELDS = (
@@ -40,6 +41,7 @@ IMPORTED_DETAIL_FIELDS = (
     "bi_current_situation",
     "bi_agency",
     "bi_service_complexity",
+    "bi_maintenance_total",
 )
 
 
@@ -124,6 +126,32 @@ def deactivated_text(value):
     return ("Sim" if flag else "Não") if flag is not None else source_text(value)
 
 
+def maintenance_amount(value):
+    """Read Excel numbers or Brazilian currency text, preserving missing vs zero."""
+    if value is None or isinstance(value, bool):
+        return None
+    if isinstance(value, str):
+        value = re.sub(r"\s+", "", value).removeprefix("R$")
+        if "," in value or re.fullmatch(r"[+-]?[0-9]{1,3}(?:\.[0-9]{3})+", value):
+            if not re.fullmatch(
+                r"[+-]?(?:[0-9]+|[0-9]{1,3}(?:\.[0-9]{3})+)(?:,[0-9]+)?", value
+            ):
+                return None
+            value = value.replace(".", "").replace(",", ".")
+        elif not re.fullmatch(r"[+-]?[0-9]+(?:\.[0-9]+)?", value):
+            return None
+    try:
+        amount = Decimal(str(value))
+        if not amount.is_finite() or abs(amount) >= Decimal("1000000000000"):
+            return None
+        rounded = amount.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        if abs(rounded) > Decimal("999999999999.99"):
+            return None
+        return rounded if rounded else Decimal("0.00")
+    except InvalidOperation:
+        return None
+
+
 def read_vehicle_details(row, columns):
     def value(field):
         position = columns[field]
@@ -141,4 +169,5 @@ def read_vehicle_details(row, columns):
         "bi_current_situation": source_text(value("current_situation")),
         "bi_agency": source_text(value("agency")),
         "bi_service_complexity": source_text(value("service_complexity")),
+        "bi_maintenance_total": maintenance_amount(value("maintenance_total")),
     }
