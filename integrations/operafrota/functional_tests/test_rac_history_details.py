@@ -1,4 +1,5 @@
 from datetime import timedelta
+from decimal import Decimal
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
@@ -29,6 +30,7 @@ HEADINGS = [
     "Agência",
     "SER_GR_COMPLEX",
     "Serviço",
+    "Total Gasto em Manutenção",
 ]
 EMPTY_FIELDS = {
     "bi_odometer": None,
@@ -39,6 +41,7 @@ EMPTY_FIELDS = {
     "bi_current_situation": "",
     "bi_agency": "",
     "bi_service_complexity": "",
+    "bi_maintenance_total": None,
 }
 
 
@@ -64,6 +67,7 @@ class RACHistoryDetailsTests(TestCase):
             "agency": "FOR - ALDEOTA",
             "complexity": "MÉDIA",
             "service": "MANUTENÇÃO CORRETIVA",
+            "maintenance_total": 1234.56,
         }
         values.update(changes)
         base = imports.MonitoringImportSyncTests.row(
@@ -83,6 +87,7 @@ class RACHistoryDetailsTests(TestCase):
             values["agency"],
             values["complexity"],
             values["service"],
+            values["maintenance_total"],
         ]
 
     def source(self, rows, **options):
@@ -119,6 +124,7 @@ class RACHistoryDetailsTests(TestCase):
                         "Grupo RAC": "ZARP" if order == "SS-ZARP" else "RAC",
                         "Situação Anterior": "24 - DISPONÍVEL",
                         "Situação Atual": "26 - MANUTENÇÃO",
+                        "Total Gasto em Manutenção": "R$ 1.234,56",
                     },
                 )
                 html = response.content.decode()
@@ -216,7 +222,8 @@ class RACHistoryDetailsTests(TestCase):
         self.assertEqual(episode.bi_agency, "0")
         self.assertEqual(episode.bi_service_complexity, "0")
         headings = HEADINGS.copy()
-        headings[-3:-1] = ["AGENCIA", "Grau de Complexidade"]
+        headings[HEADINGS.index("Agência")] = "AGENCIA"
+        headings[HEADINGS.index("SER_GR_COMPLEX")] = "Grau de Complexidade"
         self.source(
             [self.row(agency="  Natal / RN ", complexity="  ALTA  ")], headings=headings
         )
@@ -228,8 +235,20 @@ class RACHistoryDetailsTests(TestCase):
     def test_different_service_orders_keep_their_own_odometer_and_situations(self):
         self.source(
             [
-                self.row(order="SS-1", odometer=200, current="26", fipe="001234-5"),
-                self.row(order="SS-2", odometer=350, current="34", fipe="009876-1"),
+                self.row(
+                    order="SS-1",
+                    odometer=200,
+                    current="26",
+                    fipe="001234-5",
+                    maintenance_total=150.12,
+                ),
+                self.row(
+                    order="SS-2",
+                    odometer=350,
+                    current="34",
+                    fipe="009876-1",
+                    maintenance_total=890.34,
+                ),
             ]
         )
         self.assertEqual(self.facts(self.history("SS-1"))["Odômetro"], "200 km")
@@ -237,6 +256,68 @@ class RACHistoryDetailsTests(TestCase):
         self.assertEqual(self.facts(self.history("SS-1"))["Situação Atual"], "26")
         self.assertEqual(self.facts(self.history("SS-2"))["Situação Atual"], "34")
         self.assertEqual(self.facts(self.history("SS-1"))["Fipe"], "001234-5")
+        self.assertEqual(
+            self.facts(self.history("SS-1"))["Total Gasto em Manutenção"], "R$ 150,12"
+        )
+        self.assertEqual(
+            self.facts(self.history("SS-2"))["Total Gasto em Manutenção"], "R$ 890,34"
+        )
+
+    def test_maintenance_total_reads_excel_numbers_and_brazilian_currency(self):
+        cases = [
+            (1234.56, "1234.56", "R$ 1.234,56"),
+            ("R$\u00a01.234.567,89", "1234567.89", "R$ 1.234.567,89"),
+            ("1.234", "1234.00", "R$ 1.234,00"),
+            ("1234.56", "1234.56", "R$ 1.234,56"),
+            (0, "0.00", "R$ 0,00"),
+            ("0,00", "0.00", "R$ 0,00"),
+            (-45.6, "-45.60", "R$ -45,60"),
+            (2.675, "2.68", "R$ 2,68"),
+            (-0.004, "0.00", "R$ 0,00"),
+            ("999.999.999.999,99", "999999999999.99", "R$ 999.999.999.999,99"),
+        ]
+        self.source(
+            [
+                self.row(f"MNT{index:04d}", f"SS-{index}", maintenance_total=value)
+                for index, (value, _, _) in enumerate(cases)
+            ]
+        )
+        for index, (_, stored, displayed) in enumerate(cases):
+            with self.subTest(index=index):
+                response = self.history(f"SS-{index}")
+                self.assertEqual(
+                    response.context["episode"].bi_maintenance_total, Decimal(stored)
+                )
+                self.assertEqual(
+                    self.facts(response)["Total Gasto em Manutenção"], displayed
+                )
+
+    def test_invalid_maintenance_totals_remain_unknown_without_losing_the_episode(self):
+        values = [
+            None,
+            "",
+            "—",
+            True,
+            False,
+            "NaN",
+            "Infinity",
+            "1,234.56",
+            "<script>alert(1)</script>",
+            "1.000.000.000.000,00",
+        ]
+        self.source(
+            [
+                self.row(f"INV{index:04d}", f"SS-{index}", maintenance_total=value)
+                for index, value in enumerate(values)
+            ]
+        )
+        self.assertEqual(Episode.objects.count(), len(values))
+        for index, value in enumerate(values):
+            with self.subTest(value=value):
+                response = self.history(f"SS-{index}")
+                self.assertIsNone(response.context["episode"].bi_maintenance_total)
+                self.assertEqual(self.facts(response)["Total Gasto em Manutenção"], "—")
+                self.assertNotContains(response, "<script>alert(1)</script>")
 
     def test_situation_column_takes_priority_over_legacy_alias_and_vehicle_code(self):
         for current, expected in (
@@ -303,16 +384,23 @@ class RACHistoryDetailsTests(TestCase):
                     current="34",
                     agency="RECIFE",
                     complexity="ALTA",
+                    maintenance_total="R$ 7.200,50",
                 )
             ],
             headings=HEADINGS,
         )
         self.assertEqual(self.facts(self.history())["Odômetro"], "78.500 km")
         self.assertEqual(self.history().context["episode"].bi_agency, "FOR - ALDEOTA")
+        self.assertEqual(
+            self.facts(self.history())["Total Gasto em Manutenção"], "R$ 1.234,56"
+        )
         self.confirm(preview)
         self.assertEqual(self.facts(self.history())["Odômetro"], "90.000 km")
         self.assertEqual(self.facts(self.history())["Situação Atual"], "34")
         self.assertEqual(self.history().context["episode"].bi_agency, "RECIFE")
+        self.assertEqual(
+            self.facts(self.history())["Total Gasto em Manutenção"], "R$ 7.200,50"
+        )
         self.assertEqual(
             self.history().context["episode"].bi_service_complexity, "ALTA"
         )
@@ -326,6 +414,8 @@ class RACHistoryDetailsTests(TestCase):
         self.assertNotEqual(fields["Modelo"], "—")
         self.assertEqual(self.history().context["episode"].bi_agency, "")
         self.assertEqual(self.history().context["episode"].bi_service_complexity, "")
+        self.assertIsNone(self.history().context["episode"].bi_maintenance_total)
+        self.assertEqual(self.facts(self.history())["Total Gasto em Manutenção"], "—")
 
     def test_saved_file_recovery_preserves_manual_data_and_history_and_is_idempotent(
         self,
@@ -350,6 +440,7 @@ class RACHistoryDetailsTests(TestCase):
         self.assertEqual(after["bi_deactivated"], "Não")
         self.assertEqual(after["bi_agency"], "FOR - ALDEOTA")
         self.assertEqual(after["bi_service_complexity"], "MÉDIA")
+        self.assertEqual(after["bi_maintenance_total"], Decimal("1234.56"))
         for field in EMPTY_FIELDS:
             before.pop(field)
             after.pop(field)
@@ -381,6 +472,9 @@ class RACHistoryDetailsTests(TestCase):
         for index, episode in enumerate(episodes):
             episode.refresh_from_db()
             self.assertEqual(episode.bi_odometer, 78500 if index == 0 else None)
+            self.assertEqual(
+                episode.bi_maintenance_total, Decimal("1234.56") if index == 0 else None
+            )
             self.assertEqual(episode.bi_agency, "FOR - ALDEOTA" if index == 0 else "")
             self.assertEqual(
                 episode.bi_service_complexity, "MÉDIA" if index == 0 else ""
@@ -392,7 +486,13 @@ class RACHistoryDetailsTests(TestCase):
         self.source(
             [
                 self.row(),
-                self.row("PRV1A11", "SS-PRIVADA", supplier="2", fipe="FIPE PRIVADA"),
+                self.row(
+                    "PRV1A11",
+                    "SS-PRIVADA",
+                    supplier="2",
+                    fipe="FIPE PRIVADA",
+                    maintenance_total=999999.99,
+                ),
             ]
         )
         owner = get_user_model().objects.create_user(
@@ -409,6 +509,7 @@ class RACHistoryDetailsTests(TestCase):
         response = self.client.get(reverse("tracking:detail", args=[private.pk]))
         self.assertEqual(response.status_code, 404)
         self.assertNotContains(response, "FIPE PRIVADA", status_code=404)
+        self.assertNotContains(response, "R$ 999.999,99", status_code=404)
 
     def test_imported_text_is_escaped_in_all_displayed_source_fields(self):
         payload = '<img src=x onerror="alert(1)">'
@@ -457,6 +558,7 @@ class RACHistoryDetailsTests(TestCase):
             "AGENCIA",
             "SER_GR_COMPLEX",
             "Serviço",
+            "TOTAL_GASTO_EM_MANUTENCAO",
         ]
         self.source(
             [self.row(odometer="12.345,0", age="0,0", deactivated="S")],

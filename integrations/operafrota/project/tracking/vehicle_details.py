@@ -48,4 +48,16 @@ def rac_vehicle_details(episode):
             "label": "Situação Atual",
             "value": episode.bi_current_situation or "—",
         },
+        {
+            "label": "Total Gasto em Manutenção",
+            "value": (
+                "—"
+                if episode.bi_maintenance_total is None
+                else "R$ "
+                + number_format(
+                    episode.bi_maintenance_total, decimal_pos=2, force_grouping=True
+                )
+            ),
+            "wide": True,
+        },
     ]
