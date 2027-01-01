@@ -1,5 +1,29 @@
-.tracking-vehicle-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; margin: 14px 0; padding: 14px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
-.tracking-vehicle-facts > div { min-width: 0; overflow-wrap: anywhere; }
+.tracking-detail-head { align-items: flex-start; }
+.tracking-detail-subtitle { color: var(--muted); overflow-wrap: anywhere; }
+.tracking-segment { vertical-align: middle; margin-left: 6px; padding: 5px 8px; border: 1px solid var(--line); background: var(--surface-raised); color: var(--accent-text); font-size: 10px; letter-spacing: .3px; }
+.tracking-detail-card { overflow: hidden; border-top: 3px solid var(--accent-text); }
+.tracking-detail-section { padding: 20px; }
+.tracking-detail-section + .tracking-detail-section { border-top: 1px solid var(--line); }
+.tracking-supplier-section { background: var(--surface-raised); }
+.tracking-section-title { display: flex; align-items: center; gap: 8px; margin: 0 0 17px; font-size: 13px; font-weight: 700; }
+.tracking-section-title .icon { width: 17px; height: 17px; flex-shrink: 0; color: var(--accent-text); }
+.tracking-supplier-name { margin: 0 0 18px; overflow-wrap: anywhere; }
+.tracking-supplier-name dt, .tracking-facts dt { margin-bottom: 4px; color: var(--muted); font-size: 11px; font-weight: 500; }
+.tracking-supplier-name dd { margin: 0; font-size: 16px; line-height: 1.4; font-weight: 700; }
+.tracking-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin: 0; }
+.tracking-facts > div { min-width: 0; overflow-wrap: anywhere; }
+.tracking-facts dd { margin: 0; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .tracking-vehicle-fact-wide { grid-column: 1 / -1; }
-.tracking-vehicle-facts dt { font-weight: 700; }
-.tracking-vehicle-facts dd { margin: 0; font-variant-numeric: tabular-nums; }
+.tracking-idle { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 18px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-soft); }
+.tracking-idle > span { color: var(--muted); font-size: 12px; }
+.tracking-idle strong { color: var(--accent-text); font-size: 23px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.tracking-idle small { color: var(--muted); font-size: 12px; font-weight: 500; }
+.tracking-date-facts { grid-template-columns: minmax(0, 1fr); }
+.tracking-date-facts dd { font-weight: 500; }
+.tracking-history .timeline p { margin-top: 8px; white-space: pre-wrap; }
+.tracking-history .timeline .small, .tracking-history .badge { overflow-wrap: anywhere; white-space: normal; }
+@media (max-width: 575px) {
+  .tracking-detail-head { flex-direction: column; gap: 16px; }
+  .tracking-detail-section { padding: 18px; }
+  .tracking-facts { column-gap: 14px; }
+}
