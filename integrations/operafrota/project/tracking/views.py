@@ -12,7 +12,7 @@ from .services import register_update, close_episode, reopen_episode
 from accounts.access import visible_episodes, visible_suppliers
 from vehicles.technicians import with_technician_names
 from .navigation import episode_navigation
-from .vehicle_details import rac_vehicle_details
+from .vehicle_details import rac_vehicle_details, supplier_service_details
 from .deliveries import confirm_delivery, with_delivery_flags
 
 
@@ -61,6 +61,7 @@ def episode_detail(request, pk):
             "updates": updates,
             "order": order,
             "rac_vehicle_details": rac_vehicle_details(e),
+            "supplier_service_details": supplier_service_details(e),
             **episode_navigation(request, e),
         },
     )

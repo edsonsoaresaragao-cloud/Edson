@@ -84,6 +84,8 @@ class Episode(SoftDelete):
     bi_fipe = models.CharField(max_length=180, blank=True)
     bi_previous_situation = models.CharField(max_length=180, blank=True)
     bi_current_situation = models.CharField(max_length=180, blank=True)
+    bi_agency = models.CharField(max_length=180, blank=True)
+    bi_service_complexity = models.CharField(max_length=180, blank=True)
     segment_detail = models.CharField(max_length=80, blank=True)
     odometer = models.PositiveIntegerField(null=True, blank=True)
     service_order_type = models.CharField(max_length=80, blank=True)

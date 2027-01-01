@@ -25,6 +25,8 @@ HEADERS = {
     "fipe": ("fipe", "valorfipe", "codigofipe"),
     "previous_situation": ("situacaoanterior",),
     "current_situation": ("situacao", "situacaoatual"),
+    "agency": ("agencia",),
+    "service_complexity": ("sergrcomplex", "graudecomplexidade"),
 }
 
 IMPORTED_DETAIL_FIELDS = (
@@ -36,6 +38,8 @@ IMPORTED_DETAIL_FIELDS = (
     "bi_fipe",
     "bi_previous_situation",
     "bi_current_situation",
+    "bi_agency",
+    "bi_service_complexity",
 )
 
 
@@ -135,4 +139,6 @@ def read_vehicle_details(row, columns):
         "bi_fipe": source_text(value("fipe")),
         "bi_previous_situation": source_text(value("previous_situation")),
         "bi_current_situation": source_text(value("current_situation")),
+        "bi_agency": source_text(value("agency")),
+        "bi_service_complexity": source_text(value("service_complexity")),
     }

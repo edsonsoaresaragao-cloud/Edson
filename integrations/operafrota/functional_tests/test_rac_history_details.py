@@ -1,4 +1,5 @@
 from datetime import timedelta
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
@@ -25,6 +26,9 @@ HEADINGS = [
     "Situação",
     "Grupo RAC",
     "Código Situação",
+    "Agência",
+    "SER_GR_COMPLEX",
+    "Serviço",
 ]
 EMPTY_FIELDS = {
     "bi_odometer": None,
@@ -33,6 +37,8 @@ EMPTY_FIELDS = {
     "bi_fipe": "",
     "bi_previous_situation": "",
     "bi_current_situation": "",
+    "bi_agency": "",
+    "bi_service_complexity": "",
 }
 
 
@@ -55,6 +61,9 @@ class RACHistoryDetailsTests(TestCase):
             "fipe": "R$ 78.500,50",
             "previous": "24 - DISPONÍVEL",
             "current": "26 - MANUTENÇÃO",
+            "agency": "FOR - ALDEOTA",
+            "complexity": "MÉDIA",
+            "service": "MANUTENÇÃO CORRETIVA",
         }
         values.update(changes)
         base = imports.MonitoringImportSyncTests.row(
@@ -71,6 +80,9 @@ class RACHistoryDetailsTests(TestCase):
             values["current"],
             group,
             26,
+            values["agency"],
+            values["complexity"],
+            values["service"],
         ]
 
     def source(self, rows, **options):
@@ -90,7 +102,7 @@ class RACHistoryDetailsTests(TestCase):
             for item in response.context["rac_vehicle_details"]
         }
 
-    def test_rac_and_zarp_show_all_eight_source_fields_below_idle_time(self):
+    def test_rac_and_zarp_show_source_fields_and_group_below_deactivate(self):
         self.source([self.row(), self.row("ZAR1A11", "SS-ZARP", group="ZARP")])
         for order in ("SS-RAC", "SS-ZARP"):
             with self.subTest(order=order):
@@ -104,6 +116,7 @@ class RACHistoryDetailsTests(TestCase):
                         "Idade (Dias)": "1.234",
                         "Desativar?": "Não",
                         "Fipe": "R$ 78.500,50",
+                        "Grupo RAC": "ZARP" if order == "SS-ZARP" else "RAC",
                         "Situação Anterior": "24 - DISPONÍVEL",
                         "Situação Atual": "26 - MANUTENÇÃO",
                     },
@@ -120,6 +133,97 @@ class RACHistoryDetailsTests(TestCase):
                     response, "VOLKSWAGEN NIVUS COMFORTLINE TSI 1.0 TURBO"
                 )
                 self.assertEqual(response.context["episode"].status.name, "EM SERVICO")
+
+    def test_supplier_and_service_facts_use_authorized_supplier_and_exact_source_columns(
+        self,
+    ):
+        job = self.source([self.row()])
+        with patch.object(
+            job.stored_file.storage,
+            "open",
+            side_effect=AssertionError("Os detalhes não devem reabrir a planilha"),
+        ):
+            response = self.history()
+        self.assertEqual(
+            {
+                item["label"]: item["value"]
+                for item in response.context["supplier_service_details"]
+            },
+            {
+                "CNPJ Fornecedor": "11.111.111/1111-11",
+                "Agência": "FOR - ALDEOTA",
+                "Grau de Complexidade": "MÉDIA",
+                "Serviço": "MANUTENÇÃO CORRETIVA",
+            },
+        )
+        self.assertNotContains(response, "SER_GR_COMPLEX")
+        html = response.content.decode()
+        self.assertLess(
+            html.index("data-supplier-service-details"), html.index("Tempo parado")
+        )
+        self.assertLess(html.index("Desativar?"), html.index("Grupo RAC"))
+
+    def test_agency_and_complexity_stay_separate_for_each_service_order(self):
+        self.source(
+            [
+                self.row(
+                    order="SS-1",
+                    agency="AGÊNCIA 1",
+                    complexity="ALTA",
+                    service="FUNILARIA",
+                ),
+                self.row(
+                    order="SS-2",
+                    agency="AGÊNCIA 2",
+                    complexity="BAIXA",
+                    service="REVISÃO",
+                ),
+            ]
+        )
+        for order, expected in (
+            ("SS-1", ("AGÊNCIA 1", "ALTA", "FUNILARIA")),
+            ("SS-2", ("AGÊNCIA 2", "BAIXA", "REVISÃO")),
+        ):
+            episode = self.history(order).context["episode"]
+            self.assertEqual(
+                (
+                    episode.bi_agency,
+                    episode.bi_service_complexity,
+                    episode.main_service,
+                ),
+                expected,
+            )
+
+    def test_missing_supplier_and_optional_fields_show_explicit_fallbacks(self):
+        row = imports.MonitoringImportSyncTests.row(
+            self, "RAC1A11", "SS-RAC", kind="RAC"
+        )
+        self.confirm(self.upload([row], optional=False))
+        Episode.objects.update(supplier=None)
+        response = self.history()
+        self.assertEqual(
+            {item["value"] for item in response.context["supplier_service_details"]},
+            {"—"},
+        )
+        self.assertContains(response, "Não informado")
+
+    def test_complexity_alias_prioritizes_exact_ser_gr_complex_and_preserves_zero(self):
+        self.source(
+            [self.row(agency=0, complexity=0) + ["NÃO USAR"]],
+            headings=HEADINGS + ["Grau de Complexidade"],
+        )
+        episode = self.history().context["episode"]
+        self.assertEqual(episode.bi_agency, "0")
+        self.assertEqual(episode.bi_service_complexity, "0")
+        headings = HEADINGS.copy()
+        headings[-3:-1] = ["AGENCIA", "Grau de Complexidade"]
+        self.source(
+            [self.row(agency="  Natal / RN ", complexity="  ALTA  ")], headings=headings
+        )
+        episode = self.history().context["episode"]
+        self.assertEqual(
+            (episode.bi_agency, episode.bi_service_complexity), ("Natal / RN", "ALTA")
+        )
 
     def test_different_service_orders_keep_their_own_odometer_and_situations(self):
         self.source(
@@ -191,13 +295,27 @@ class RACHistoryDetailsTests(TestCase):
     def test_preview_keeps_data_and_confirmation_updates_or_clears_source_values(self):
         self.source([self.row()])
         preview = self.upload(
-            [self.row(odometer=90000, age=2000, tow="N", current="34")],
+            [
+                self.row(
+                    odometer=90000,
+                    age=2000,
+                    tow="N",
+                    current="34",
+                    agency="RECIFE",
+                    complexity="ALTA",
+                )
+            ],
             headings=HEADINGS,
         )
         self.assertEqual(self.facts(self.history())["Odômetro"], "78.500 km")
+        self.assertEqual(self.history().context["episode"].bi_agency, "FOR - ALDEOTA")
         self.confirm(preview)
         self.assertEqual(self.facts(self.history())["Odômetro"], "90.000 km")
         self.assertEqual(self.facts(self.history())["Situação Atual"], "34")
+        self.assertEqual(self.history().context["episode"].bi_agency, "RECIFE")
+        self.assertEqual(
+            self.history().context["episode"].bi_service_complexity, "ALTA"
+        )
         row = imports.MonitoringImportSyncTests.row(
             self, "RAC1A11", "SS-RAC", kind="RAC"
         )
@@ -206,6 +324,8 @@ class RACHistoryDetailsTests(TestCase):
         self.assertEqual(fields["Odômetro"], "—")
         self.assertEqual(fields["Fipe"], "—")
         self.assertNotEqual(fields["Modelo"], "—")
+        self.assertEqual(self.history().context["episode"].bi_agency, "")
+        self.assertEqual(self.history().context["episode"].bi_service_complexity, "")
 
     def test_saved_file_recovery_preserves_manual_data_and_history_and_is_idempotent(
         self,
@@ -228,6 +348,8 @@ class RACHistoryDetailsTests(TestCase):
         self.assertEqual(after["bi_fipe"], "R$ 78.500,50")
         self.assertEqual(after["bi_current_situation"], "26 - MANUTENÇÃO")
         self.assertEqual(after["bi_deactivated"], "Não")
+        self.assertEqual(after["bi_agency"], "FOR - ALDEOTA")
+        self.assertEqual(after["bi_service_complexity"], "MÉDIA")
         for field in EMPTY_FIELDS:
             before.pop(field)
             after.pop(field)
@@ -259,6 +381,10 @@ class RACHistoryDetailsTests(TestCase):
         for index, episode in enumerate(episodes):
             episode.refresh_from_db()
             self.assertEqual(episode.bi_odometer, 78500 if index == 0 else None)
+            self.assertEqual(episode.bi_agency, "FOR - ALDEOTA" if index == 0 else "")
+            self.assertEqual(
+                episode.bi_service_complexity, "MÉDIA" if index == 0 else ""
+            )
 
     def test_private_provider_vehicle_details_remain_outside_the_authorized_portfolio(
         self,
@@ -287,11 +413,22 @@ class RACHistoryDetailsTests(TestCase):
     def test_imported_text_is_escaped_in_all_displayed_source_fields(self):
         payload = '<img src=x onerror="alert(1)">'
         self.source(
-            [self.row(model=payload, fipe=payload, previous=payload, current=payload)]
+            [
+                self.row(
+                    model=payload,
+                    fipe=payload,
+                    previous=payload,
+                    current=payload,
+                    agency=payload,
+                    complexity=payload,
+                    service=payload,
+                    group=payload,
+                )
+            ]
         )
         response = self.history()
         self.assertNotContains(response, payload)
-        self.assertContains(response, "&lt;img src=x onerror=&quot;", count=4)
+        self.assertContains(response, "&lt;img src=x onerror=&quot;", count=8)
 
     def test_extra_rac_fields_are_not_displayed_for_gf_or_subscription(self):
         rows = [self.row("GFA1A11", "SS-GF"), self.row("ASG1A11", "SS-AS")]
@@ -301,6 +438,9 @@ class RACHistoryDetailsTests(TestCase):
             response = self.history(order)
             self.assertEqual(response.context["rac_vehicle_details"], [])
             self.assertNotContains(response, "data-rac-vehicle-details")
+            self.assertContains(response, "data-supplier-service-details")
+            self.assertEqual(response.context["episode"].bi_agency, "FOR - ALDEOTA")
+            self.assertEqual(response.context["episode"].bi_service_complexity, "MÉDIA")
 
     def test_header_aliases_and_invalid_numbers_do_not_drop_the_vehicle(self):
         headings = [
@@ -314,6 +454,9 @@ class RACHistoryDetailsTests(TestCase):
             "SITUAÇÃO_ATUAL",
             "Grupo RAC",
             "Código Situação",
+            "AGENCIA",
+            "SER_GR_COMPLEX",
+            "Serviço",
         ]
         self.source(
             [self.row(odometer="12.345,0", age="0,0", deactivated="S")],

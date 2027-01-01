@@ -1,5 +1,7 @@
 {% if rac_vehicle_details %}
-<dl class="tracking-vehicle-facts" aria-label="Dados do veículo" data-rac-vehicle-details>
+<section class="tracking-detail-section" aria-labelledby="tracking-vehicle-title">
+<h2 class="tracking-section-title" id="tracking-vehicle-title">{% include 'corporate_access/components/icon.html' with name='car' %} Dados do veículo</h2>
+<dl class="tracking-facts tracking-vehicle-facts" aria-label="Dados do veículo" data-rac-vehicle-details>
   {% for field in rac_vehicle_details %}
   <div{% if field.wide %} class="tracking-vehicle-fact-wide"{% endif %}>
     <dt>{{ field.label }}</dt>
@@ -7,4 +9,5 @@
   </div>
   {% endfor %}
 </dl>
+</section>
 {% endif %}
