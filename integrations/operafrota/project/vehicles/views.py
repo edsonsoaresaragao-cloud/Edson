@@ -23,6 +23,7 @@ from .filtering import (
 )
 from .segments import segment_label
 from .metrics import plate_counts, plate_summary_context
+from .status_filtering import filter_statuses, status_filter_context
 
 
 def monitoring_scope(user, include_closed=False):
@@ -50,7 +51,7 @@ def monitoring_order(params):
 def filtered(request, qs=None):
     if qs is None:
         qs = monitoring_scope(request.user, request.GET.get("finalizada") == "1")
-    episodes = apply_episode_filters(qs, request.GET)
+    episodes = filter_statuses(apply_episode_filters(qs, request.GET), request.GET)
     episodes = filter_criticality(episodes, request.GET.get("criticidade", "").strip())
     order = monitoring_order(request.GET)
     if order:
@@ -60,7 +61,7 @@ def filtered(request, qs=None):
 
 def operation_query(params):
     return parameter_query(
-        params, ("q", "regiao", "tecnico", "fornecedor", "segmento", "ordem")
+        params, ("q", "regiao", "tecnico", "fornecedor", "segmento", "ordem", "status")
     )
 
 
@@ -98,7 +99,16 @@ def list_episodes(request):
     level = request.GET.get("criticidade", "").strip()
     clear_query = parameter_query(
         request.GET,
-        ("q", "regiao", "tecnico", "fornecedor", "segmento", "ordem", "finalizada"),
+        (
+            "q",
+            "regiao",
+            "tecnico",
+            "fornecedor",
+            "segmento",
+            "ordem",
+            "finalizada",
+            "status",
+        ),
     )
     clear_criticality_url = reverse("vehicles:list") + (
         "?" + clear_query if clear_query else ""
@@ -115,6 +125,12 @@ def list_episodes(request):
             "selected_criticality": level,
             "criticality_label": CRITICALITY_LABELS.get(level, "Indisponível"),
             "clear_criticality_url": clear_criticality_url,
+            **status_filter_context(
+                scope,
+                filter_criticality(apply_episode_filters(scope, request.GET), level),
+                request.GET,
+                "vehicles:list",
+            ),
             **filter_context,
         },
     )
@@ -130,7 +146,8 @@ def deliveries_today(request):
         ),
         today,
     )
-    episodes = apply_episode_filters(scope, request.GET)
+    candidates = apply_episode_filters(scope, request.GET)
+    episodes = filter_statuses(candidates, request.GET)
     # Keep the latest authorized confirmation when a plate has several SS.
     first = episodes.filter(vehicle_id=OuterRef("vehicle_id")).order_by(
         "-delivery_confirmed_at", "-pk"
@@ -165,6 +182,9 @@ def deliveries_today(request):
             "clear_filters_view": "vehicles:deliveries",
             "operation_query": operation_query(request.GET),
             "selected_order": order,
+            **status_filter_context(
+                scope, candidates, request.GET, "vehicles:deliveries"
+            ),
             **operation_filter_context(scope, request.GET),
         },
     )

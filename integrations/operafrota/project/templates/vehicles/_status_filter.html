@@ -1,0 +1,18 @@
+<th scope="col">
+  <details class="monitor-status-filter" data-monitor-status-filter>
+    <summary role="button" aria-label="Filtrar por status" aria-controls="monitor-status-panel">Status {% include 'corporate_access/components/icon.html' with name='filter' %}{% if status_filter_values %}<span class="monitor-status-count">{{ status_filter_values|length }}</span>{% endif %}</summary>
+    <form method="get" action="{% url clear_filters_view %}" class="monitor-status-panel" id="monitor-status-panel" aria-labelledby="monitor-status-title">
+      {% for name, value in status_form_parameters %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+      <fieldset>
+        <legend id="monitor-status-title">Filtrar por status</legend>
+        <p>Selecione um ou mais status.</p>
+        <div class="monitor-status-search" data-status-search-field hidden><label class="visually-hidden" for="monitor-status-search">Buscar status</label><input class="form-control" type="search" id="monitor-status-search" placeholder="Buscar status" autocomplete="off" data-status-search></div>
+        <div class="monitor-status-options">
+          {% for option in status_filter_options %}<label class="monitor-status-option" data-status-option><input type="checkbox" name="status" value="{{ option.value }}"{% if option.selected %} checked{% endif %}><span>{{ option.label }}</span></label>{% empty %}<p>Nenhum status nos filtros atuais.</p>{% endfor %}
+          <p class="monitor-status-empty" data-status-empty hidden>Nenhum status encontrado.</p>
+        </div>
+      </fieldset>
+      <div class="monitor-status-actions"><a href="{{ clear_status_filter_url }}" class="btn btn-outline-secondary">Limpar</a><button type="submit" class="btn btn-brand">Aplicar</button></div>
+    </form>
+  </details>
+</th>
