@@ -1,0 +1,23 @@
+.monitor-status-filter { display: inline-block; }
+.monitor-status-filter > summary { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 2px 4px; margin: -2px -4px; color: var(--muted); cursor: pointer; list-style: none; border-radius: 5px; }
+.monitor-status-filter > summary::-webkit-details-marker { display: none; }
+.monitor-status-filter > summary:hover, .monitor-status-filter[open] > summary { color: var(--accent-text); background: var(--surface-soft); }
+.monitor-status-filter > summary .icon { width: 13px; height: 13px; }
+.monitor-status-count { padding: 1px 5px; border-radius: 4px; background: var(--surface-soft); color: var(--accent-text); font-size: 10px; }
+.monitor-status-panel { position: fixed; z-index: 1080; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(320px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow-y: auto; padding: 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); box-shadow: var(--shadow); font-size: 13px; font-weight: 400; letter-spacing: normal; white-space: normal; text-align: left; }
+.monitor-status-panel fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.monitor-status-panel legend { float: none; width: auto; margin: 0 0 6px; color: var(--ink); font-size: 14px; font-weight: 700; }
+.monitor-status-panel p { margin: 0 0 10px; color: var(--muted); font-size: 12px; }
+.monitor-status-search { margin-bottom: 10px; }
+.monitor-status-options { max-height: 260px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.monitor-status-option { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 7px 6px; border-radius: 5px; cursor: pointer; font-weight: 500; }
+.monitor-status-option[hidden] { display: none; }
+.monitor-status-option:hover, .monitor-status-option:focus-within { background: var(--surface-raised); }
+.monitor-status-option input { flex-shrink: 0; width: 17px; height: 17px; margin: 0; accent-color: var(--accent-text); }
+.monitor-status-option span { min-width: 0; overflow-wrap: anywhere; }
+.monitor-status-actions { display: flex; justify-content: space-between; gap: 10px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.monitor-status-panel .btn { min-height: 40px; }
+@media (max-width: 600px) {
+  .monitor-status-filter > summary { min-height: 44px; }
+  .monitor-status-option { min-height: 44px; }
+}
