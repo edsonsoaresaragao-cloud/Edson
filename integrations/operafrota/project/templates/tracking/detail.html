@@ -1,6 +1,6 @@
 {% extends 'base.html' %}
 {% load static %}
-{% block extra_styles %}<link rel="stylesheet" href="{% static 'css/tracking-detail.css' %}">{% endblock %}
+{% block extra_styles %}<link rel="stylesheet" href="{% static 'css/tracking-detail.css' %}?v=compact-2">{% endblock %}
 {% block content %}
 <div class="page-head tracking-detail-head">
   <div>
@@ -31,18 +31,18 @@
       </section>
       <section class="tracking-detail-section" aria-labelledby="tracking-team-title">
         <h2 class="tracking-section-title" id="tracking-team-title">{% include 'corporate_access/components/icon.html' with name='user' %} Acompanhamento</h2>
-        <dl class="tracking-facts">
+        <dl class="tracking-facts tracking-team-facts">
           <div><dt>Responsável</dt><dd>{{ episode.assigned_to|default:'Não atribuído' }}</dd></div>
           <div><dt>Técnico atual</dt><dd>{{ episode.technician_name }}</dd></div>
+          <div><dt>Tempo parado</dt><dd class="tracking-idle-value"><strong>{{ episode.bi_idle_days }}</strong> dias</dd></div>
         </dl>
-        <div class="tracking-idle"><span>Tempo parado</span><strong>{{ episode.bi_idle_days }} <small>dias</small></strong></div>
       </section>
       {% include 'tracking/_rac_vehicle_details.html' %}
       <section class="tracking-detail-section" aria-labelledby="tracking-dates-title">
         <h2 class="tracking-section-title" id="tracking-dates-title">{% include 'corporate_access/components/icon.html' with name='clock' %} Prazos e sincronização</h2>
         <dl class="tracking-facts tracking-date-facts">
-          <div><dt>Última sincronização</dt><dd>{{ episode.bi_last_sync|default:'Não sincronizado' }}</dd></div>
-          <div><dt>Previsão</dt><dd>{{ episode.expected_at|default:'Não informada' }}</dd></div>
+          <div><dt>Última sincronização</dt><dd>{% if episode.bi_last_sync %}<time datetime="{{ episode.bi_last_sync|date:'c' }}" title="{{ episode.bi_last_sync }}">{{ episode.bi_last_sync|date:'d/m/Y · H:i' }}</time>{% else %}Não sincronizado{% endif %}</dd></div>
+          <div><dt>Previsão</dt><dd>{% if episode.expected_at %}<time datetime="{{ episode.expected_at|date:'c' }}" title="{{ episode.expected_at }}">{{ episode.expected_at|date:'d/m/Y · H:i' }}</time>{% else %}Não informada{% endif %}</dd></div>
         </dl>
       </section>
     </div>
