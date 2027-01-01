@@ -3,13 +3,15 @@ from datetime import datetime, time, timedelta
 
 from django.contrib.auth.decorators import login_required, permission_required
 from django.core.paginator import Paginator
-from django.db.models import Count, OuterRef, Q, Subquery
+from django.db.models import OuterRef, Subquery
 from django.http import HttpResponse
 from django.shortcuts import render, redirect
+from django.urls import reverse
 from django.utils import timezone
 from .forms import VehicleForm
 from tracking.monitoring import monitoring_state
 from tracking.models import Update
+from tracking.criticality import CRITICALITY_LABELS, filter_criticality
 from tracking.deliveries import confirmed_deliveries, with_delivery_flags
 from accounts.access import visible_episodes
 from .technicians import with_technician_names
@@ -21,11 +23,16 @@ from .filtering import (
     search_text,
 )
 from .segments import segment_label
+from .metrics import plate_counts, plate_summary_context
 
 
 def monitoring_scope(user, include_closed=False):
-    qs = with_technician_names(visible_episodes(user)).select_related(
-        "vehicle", "supplier", "supplier__owner", "assigned_to", "status", "region"
+    qs = (
+        with_technician_names(visible_episodes(user))
+        .select_related(
+            "vehicle", "supplier", "supplier__owner", "assigned_to", "status", "region"
+        )
+        .filter(vehicle__is_deleted=False)
     )
     if not include_closed:
         qs = qs.filter(closed_at__isnull=True, bi_present=True)
@@ -45,6 +52,7 @@ def filtered(request, qs=None):
     if qs is None:
         qs = monitoring_scope(request.user, request.GET.get("finalizada") == "1")
     episodes = apply_episode_filters(qs, request.GET)
+    episodes = filter_criticality(episodes, request.GET.get("criticidade", "").strip())
     order = monitoring_order(request.GET)
     if order:
         return order_by_supplier(episodes, descending=order == "fornecedor_za")
@@ -54,17 +62,6 @@ def filtered(request, qs=None):
 def operation_query(params):
     return parameter_query(
         params, ("q", "regiao", "tecnico", "fornecedor", "segmento", "ordem")
-    )
-
-
-def plate_counts(episodes):
-    return episodes.aggregate(
-        total=Count("vehicle__plate", distinct=True),
-        rac=Count("vehicle__plate", filter=Q(vehicle__segment="RAC"), distinct=True),
-        gf=Count("vehicle__plate", filter=Q(vehicle__segment="GF"), distinct=True),
-        subscription=Count(
-            "vehicle__plate", filter=Q(vehicle__segment="MEOO"), distinct=True
-        ),
     )
 
 
@@ -100,7 +97,14 @@ def list_episodes(request):
     scope = monitoring_scope(request.user, request.GET.get("finalizada") == "1")
     filter_context = operation_filter_context(scope, request.GET)
     episodes = filtered(request, scope)
-    counts = plate_counts(episodes) if filter_context["supplier_q"] else None
+    level = request.GET.get("criticidade", "").strip()
+    clear_query = parameter_query(
+        request.GET,
+        ("q", "regiao", "tecnico", "fornecedor", "segmento", "ordem", "finalizada"),
+    )
+    clear_criticality_url = reverse("vehicles:list") + (
+        "?" + clear_query if clear_query else ""
+    )
     return render(
         request,
         "vehicles/list.html",
@@ -109,16 +113,10 @@ def list_episodes(request):
             "clear_filters_view": "vehicles:list",
             "operation_query": operation_query(request.GET),
             "selected_order": monitoring_order(request.GET),
-            "filtered_plate_count": counts["total"] if counts else None,
-            "filtered_segment_counts": (
-                {
-                    "RAC": counts["rac"],
-                    "GF": counts["gf"],
-                    segment_label("MEOO"): counts["subscription"],
-                }
-                if counts
-                else {}
-            ),
+            **plate_summary_context(episodes),
+            "selected_criticality": level,
+            "criticality_label": CRITICALITY_LABELS.get(level, "Indisponível"),
+            "clear_criticality_url": clear_criticality_url,
             **filter_context,
         },
     )
@@ -129,7 +127,9 @@ def list_episodes(request):
 def deliveries_today(request):
     today = timezone.localdate()
     scope = confirmed_deliveries(
-        monitoring_scope(request.user, include_closed=True).filter(vehicle__is_deleted=False),
+        monitoring_scope(request.user, include_closed=True).filter(
+            vehicle__is_deleted=False
+        ),
         today,
     )
     episodes = apply_episode_filters(scope, request.GET)
@@ -142,7 +142,9 @@ def deliveries_today(request):
     episodes = (
         order_by_supplier(episodes, descending=order == "fornecedor_za")
         if order
-        else episodes.order_by("-delivery_confirmed_at", "vehicle__plate", "service_order", "pk")
+        else episodes.order_by(
+            "-delivery_confirmed_at", "vehicle__plate", "service_order", "pk"
+        )
     )
     counts = plate_counts(episodes)
     return render(

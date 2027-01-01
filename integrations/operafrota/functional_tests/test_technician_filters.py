@@ -347,9 +347,13 @@ class TechnicianFilterTests(TestCase):
                 self.assertEqual(response.context["filtered_plate_count"], expected)
                 self.assertEqual(response.context["page"].paginator.count, expected)
 
-    def test_supplier_plate_total_is_hidden_without_a_supplier_search(self):
+    def test_plate_total_is_visible_without_a_supplier_search(self):
         for filters in ({}, {"fornecedor": " \t "}):
             with self.subTest(filters=filters):
                 response = self.client.get("/veiculos/", filters)
-                self.assertIsNone(response.context["filtered_plate_count"])
-                self.assertNotContains(response, "data-supplier-plate-count")
+                self.assertEqual(response.context["filtered_plate_count"], 6)
+                self.assertEqual(
+                    response.context["filtered_segment_counts"],
+                    {"RAC": 1, "GF": 5, "ASSINATURA": 0},
+                )
+                self.assertContains(response, "data-plate-summary")

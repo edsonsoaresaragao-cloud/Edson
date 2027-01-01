@@ -1,0 +1,7 @@
+<div class="card p-3 mb-3 d-flex flex-row flex-wrap align-items-center justify-content-between gap-2" role="status" data-plate-summary data-supplier-plate-count>
+  <div class="d-flex flex-wrap align-items-center gap-4">
+    <p class="mb-0"><span class="text-muted">Total</span> <strong class="fs-4" data-plate-total>{{ filtered_plate_count }}</strong> placa{{ filtered_plate_count|pluralize }} encontrada{{ filtered_plate_count|pluralize }}</p>
+    {% for label, count in filtered_segment_counts.items %}<p class="mb-0"><span class="text-muted">{{ label }}</span> <strong class="fs-5" data-segment-count="{{ label }}">{{ count }}</strong></p>{% endfor %}
+  </div>
+  <small class="text-muted">Total nos filtros selecionados, em todas as páginas. Cada placa conta uma vez.</small>
+</div>

@@ -26,6 +26,7 @@
 </ul>
 <div class="tab-content">
   <div id="visao" role="tabpanel" aria-labelledby="tab-visao" class="tab-pane{% if active_tab == 'visao' %} show active{% endif %}">
+    {% include 'vehicles/_plate_summary.html' %}
     {% if history_message %}<p class="small text-muted">{{ history_message }}{% for base in history_bases %} {{ base.segment_label }}: {{ base.previous|date:'d/m/Y' }} → {{ base.current|date:'d/m/Y' }}.{% endfor %}</p>{% endif %}
     <div class="stat-grid">
       {% include 'dashboards/stat_card.html' with label='Placas anterior' value=previous_stock icon='clock' hint='' tone='' %}
@@ -40,10 +41,10 @@
         <div class="section-heading">{% include 'corporate_access/components/icon.html' with name='activity' %}<h2 id="risk-title">Criticidade da carteira</h2></div>
         <p class="section-description">Distribuição por tempo parado no BI, conforme os filtros selecionados.</p>
         <div class="risk-grid">
-          <div class="risk-tile"><small class="text-success"><i class="status-dot" aria-hidden="true"></i>Baixa</small><b class="text-success">{{ baixa }}</b><span>Menos de 20 dias</span></div>
-          <div class="risk-tile"><small class="text-warning"><i class="status-dot" aria-hidden="true"></i>Média</small><b class="text-warning">{{ media }}</b><span>20 a 29 dias</span></div>
-          <div class="risk-tile"><small class="text-orange"><i class="status-dot" aria-hidden="true"></i>Alta</small><b class="text-orange">{{ alta }}</b><span>30 a 59 dias</span></div>
-          <div class="risk-tile"><small class="text-danger"><i class="status-dot" aria-hidden="true"></i>Grave</small><b class="text-danger">{{ grave }}</b><span>60 dias ou mais</span></div>
+          <a class="risk-tile" href="{{ criticality_urls.low }}" data-criticality="low" aria-label="Ver {{ baixa }} placa{{ baixa|pluralize }} de criticidade Baixa no Monitoramento"><small class="text-success"><i class="status-dot" aria-hidden="true"></i>Baixa</small><b class="text-success">{{ baixa }}</b><span>Menos de 20 dias</span></a>
+          <a class="risk-tile" href="{{ criticality_urls.medium }}" data-criticality="medium" aria-label="Ver {{ media }} placa{{ media|pluralize }} de criticidade Média no Monitoramento"><small class="text-warning"><i class="status-dot" aria-hidden="true"></i>Média</small><b class="text-warning">{{ media }}</b><span>20 a 29 dias</span></a>
+          <a class="risk-tile" href="{{ criticality_urls.high }}" data-criticality="high" aria-label="Ver {{ alta }} placa{{ alta|pluralize }} de criticidade Alta no Monitoramento"><small class="text-orange"><i class="status-dot" aria-hidden="true"></i>Alta</small><b class="text-orange">{{ alta }}</b><span>30 a 59 dias</span></a>
+          <a class="risk-tile" href="{{ criticality_urls.severe }}" data-criticality="severe" aria-label="Ver {{ grave }} placa{{ grave|pluralize }} de criticidade Grave no Monitoramento"><small class="text-danger"><i class="status-dot" aria-hidden="true"></i>Grave</small><b class="text-danger">{{ grave }}</b><span>60 dias ou mais</span></a>
         </div>
         <div class="distribution" data-distribution aria-hidden="true"><span class="text-success" data-count="{{ baixa|unlocalize }}"></span><span class="text-warning" data-count="{{ media|unlocalize }}"></span><span class="text-orange" data-count="{{ alta|unlocalize }}"></span><span class="text-danger" data-count="{{ grave|unlocalize }}"></span></div>
       </section>
