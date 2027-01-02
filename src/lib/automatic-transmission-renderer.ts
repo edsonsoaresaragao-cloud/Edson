@@ -180,6 +180,9 @@ export function createAutomaticTransmissionRenderer(
     host.dataset.gear = state.range === "D" ? `D${state.gear}` : state.range;
     host.dataset.engineAngle = String(motion.engineAngle);
     host.dataset.turbineAngle = String(motion.turbineAngle);
+    host.dataset.lockup = String(state.lockup);
+    host.dataset.animationPaused = String(paused);
+    host.dataset.animationSpeed = String(state.speed);
     host.dataset.frame = String(frameCount);
     drawing = false;
   }
@@ -210,8 +213,10 @@ export function createAutomaticTransmissionRenderer(
     last = 0;
     if (reduced.matches) render(1, false);
     else render();
-    if (canMove() || (model.isTransitioning() && visible && !document.hidden))
+    if (canMove() || (model.isTransitioning() && visible && !document.hidden)) {
+      last = performance.now();
       frame = requestAnimationFrame(tick);
+    }
   }
   function resize() {
     const width = host.clientWidth || 900,
@@ -227,12 +232,13 @@ export function createAutomaticTransmissionRenderer(
   controls.addEventListener("change", change);
   const size = new ResizeObserver(resize);
   const visibility = new IntersectionObserver((entries) => {
-    // Uma saída e uma volta podem chegar juntas após um quadro demorado.
-    // A primeira notificação pode estar desatualizada quando o modelo já voltou.
+    // A saída e o retorno podem chegar juntos após um quadro demorado.
     const entry = entries.at(-1);
     if (!entry) return;
-    visible = entry.isIntersecting;
-    host.dataset.animationVisible = String(visible);
+    const nextVisible = entry.isIntersecting;
+    host.dataset.animationVisible = String(nextVisible);
+    if (visible === nextVisible) return;
+    visible = nextVisible;
     sync();
   });
   size.observe(host);

@@ -1,6 +1,11 @@
 import { test, expect, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { installSpeech } from "./support/part-narration";
+import {
+  disableSmoothScroll,
+  installVisibilityBatch,
+  showModel,
+} from "./support/model-motion";
 import { automaticParts } from "../../src/lib/automatic-transmission-parts";
 
 const path =
@@ -8,61 +13,20 @@ const path =
 test.setTimeout(120000);
 const rootFor = (page: Page) =>
   page.locator(".automatic-transmission-explorer");
-declare global {
-  interface Window {
-    __automaticVisibilityBatch: (states: boolean[]) => void;
-  }
-}
 async function visibleStage(page: Page) {
-  const canvas = rootFor(page).locator(".transmission-canvas");
-  // Os controles abaixo do modelo o retiram da tela e pausam a animação.
-  // Termine a rolagem antes de medir os ângulos, inclusive com rolagem suave.
-  await canvas.evaluate((element) =>
-    element.scrollIntoView({ block: "center", behavior: "instant" }),
-  );
-  await expect(canvas).toBeInViewport({ ratio: 0.5 });
-  await expect(canvas).toHaveAttribute("data-animation-visible", "true");
+  await showModel(rootFor(page).locator(".transmission-canvas"));
 }
 async function ready(page: Page, reduced = false) {
   await page.emulateMedia({
     reducedMotion: reduced ? "reduce" : "no-preference",
   });
   await installSpeech(page, true);
-  await page.addInitScript(() => {
-    const NativeObserver = window.IntersectionObserver;
-    window.IntersectionObserver = class extends NativeObserver {
-      private callback: IntersectionObserverCallback;
-      constructor(
-        callback: IntersectionObserverCallback,
-        options?: IntersectionObserverInit,
-      ) {
-        super(callback, options);
-        this.callback = callback;
-      }
-      observe(target: Element) {
-        super.observe(target);
-        if (target.matches(".transmission-canvas"))
-          window.__automaticVisibilityBatch = (states) =>
-            this.callback(
-              states.map(
-                (isIntersecting, index) =>
-                  ({
-                    target,
-                    isIntersecting,
-                    time: performance.now() + index,
-                  }) as IntersectionObserverEntry,
-              ),
-              this,
-            );
-      }
-    };
-  });
+  await installVisibilityBatch(
+    page,
+    ".automatic-transmission-explorer .transmission-canvas",
+  );
   await page.goto(path);
-  // A rolagem suave de foco pode continuar depois do clique no controle e
-  // tirar o modelo da tela durante a medição. O movimento 3D segue ativo.
-  await page.addStyleTag({
-    content: "html { scroll-behavior: auto !important; }",
-  });
+  await disableSmoothScroll(page);
   await expect(rootFor(page)).toHaveAttribute("data-renderer", "ready", {
     timeout: 45000,
   });
@@ -145,6 +109,7 @@ test("automática: P, N, ré, cinco marchas, lock-up e pausa comandam o moviment
     .getByRole("checkbox", { name: "Travamento do conversor (lock-up)" })
     .check();
   await visibleStage(page);
+  await expect(host).toHaveAttribute("data-lockup", "true");
   const lock = await angles(page);
   await motion
     .poll(async () => (await angles(page)).engine)
@@ -155,12 +120,15 @@ test("automática: P, N, ré, cinco marchas, lock-up e pausa comandam o moviment
     7,
   );
   await root.getByRole("button", { name: "Ⅱ Pausar", exact: true }).click();
+  await expect(host).toHaveAttribute("data-animation-paused", "true");
   const stopped = await angles(page);
   await page.waitForTimeout(180);
   expect(await angles(page)).toEqual(stopped);
   await root.getByRole("slider", { name: /Velocidade da animação/ }).fill("0");
   await root.getByRole("button", { name: "▶ Reproduzir", exact: true }).click();
   await visibleStage(page);
+  await expect(host).toHaveAttribute("data-animation-paused", "false");
+  await expect(host).toHaveAttribute("data-animation-speed", "0");
   const zero = await angles(page);
   await page.waitForTimeout(150);
   expect(await angles(page)).toEqual(zero);
@@ -352,11 +320,11 @@ test("automática: movimento reduzido, notificações de visibilidade e perda de
     .poll(async () => (await angles(page)).engine)
     .toBeGreaterThan(before.engine + 0.02);
   // O navegador pode entregar saída e retorno na mesma chamada do observador.
-  await page.evaluate(() => window.__automaticVisibilityBatch([true, false]));
+  await page.evaluate(() => window.__modelVisibilityBatch([true, false]));
   const outside = await angles(page);
   await page.waitForTimeout(180);
   expect(await angles(page)).toEqual(outside);
-  await page.evaluate(() => window.__automaticVisibilityBatch([false, true]));
+  await page.evaluate(() => window.__modelVisibilityBatch([false, true]));
   await motion
     .poll(async () => (await angles(page)).engine)
     .toBeGreaterThan(outside.engine + 0.025);
