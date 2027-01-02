@@ -296,7 +296,7 @@ class TechnicianPanelTests(TestCase):
             self.done(plate, "SS-1")
         response = self.client.get(self.url, {"nde": "NDE3"})
         self.assertContains(response, "<strong>150%</strong>", html=True)
-        self.assertContains(response, 'max="100" value="100"')
+        self.assertContains(response, 'aria-valuemax="100" aria-valuenow="100"')
         self.assertContains(response, "is-reached")
 
     def test_almost_reached_goal_is_not_rounded_to_one_hundred(self):
@@ -352,7 +352,7 @@ class TechnicianPanelTests(TestCase):
             ({"weekly_goal": "2.5"}, "weekly_goal"),
             ({"weekly_goal": "abc"}, "weekly_goal"),
             (
-                {"weekly_goal": "5", "goal_valid_from": "2026-12-20"},
+                {"weekly_goal": "5", "goal_valid_from": "1999-12-20"},
                 "goal_valid_from",
             ),
         ):

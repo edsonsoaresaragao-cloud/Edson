@@ -59,7 +59,7 @@ def goal_changes(technician):
 
 @transaction.atomic
 def set_weekly_goal(*, actor, technician, plates, valid_from=None):
-    """Record a change only from the current week on; earlier weeks are immutable."""
+    """Save an explicitly selected effective week, keeping later decisions and an audit."""
     _require_admin(actor)
     if plates is not None and (
         isinstance(plates, bool)
@@ -71,18 +71,26 @@ def set_weekly_goal(*, actor, technician, plates, valid_from=None):
         )
     current_week = week_start()
     monday = week_start(valid_from) if valid_from else current_week
-    Technician.objects.select_for_update().get(pk=technician.pk)
-    previous = effective_goal(technician, max(monday, current_week))
-    if plates is None and previous is None:
-        return False
-    if monday < current_week:
+    if monday.year < 2000:
         raise ValidationError(
-            {
-                "goal_valid_from": "Escolha a semana atual ou uma semana futura. "
-                "Semanas anteriores não podem ser alteradas."
-            }
+            {"goal_valid_from": "Informe uma semana a partir do ano 2000."}
         )
-    if plates == previous:
+    Technician.objects.select_for_update().get(pk=technician.pk)
+    current = (
+        TechnicianWeeklyGoal.objects.filter(
+            technician=technician, valid_from__lte=monday
+        )
+        .order_by("-valid_from")
+        .first()
+    )
+    previous = current.plates if current else None
+    if plates == previous and (
+        plates is not None
+        or current is not None
+        or not TechnicianWeeklyGoal.objects.filter(
+            technician=technician, valid_from__gt=monday, plates__isnull=False
+        ).exists()
+    ):
         return False
     TechnicianWeeklyGoal.objects.update_or_create(
         technician=technician,

@@ -1,6 +1,6 @@
 {% extends 'base.html' %}{% load static %}
 {% block title %}{{ row.name|default:'Produção do técnico' }} | Painel Técnicos | OperaFrota{% endblock %}
-{% block extra_styles %}<link rel="stylesheet" href="{% static 'css/technician-panel.css' %}?v=inheritance-2">{% endblock %}
+{% block extra_styles %}<link rel="stylesheet" href="{% static 'css/technician-panel.css' %}?v=goals-3">{% endblock %}
 {% block content %}
 <div class="technician-panel">
   <div class="page-head"><div><p class="eyebrow">PAINEL TÉCNICOS / DETALHE</p><h1>{{ row.name|default:'Produção do técnico' }}</h1>{% if row %}<p class="text-muted">{% if row.nde %}{{ row.nde }} · {% endif %}Semana de {{ panel.monday|date:'d/m/Y' }} a {{ panel.sunday|date:'d/m/Y' }}{% if panel.in_progress %} · em andamento{% endif %}</p>{% endif %}</div><a class="btn btn-outline-secondary" href="{{ back_url }}">Voltar ao painel</a></div>
@@ -10,7 +10,7 @@
   {% if panel.restricted %}<p class="panel-note">A lista mostra somente as placas da sua carteira.</p>{% endif %}
   <div class="panel-cards is-detail">
     <article class="card stat-card is-featured"><div class="stat-top"><small>Realizado na semana</small></div><b data-detail-realized>{{ row.realized }}</b></article>
-    {% if row.technician %}<article class="card stat-card"><div class="stat-top"><small>Negociado</small></div><b>{{ row.goal|default_if_none:'Sem meta' }}</b></article>
+    {% if row.technician %}<article class="card stat-card"><div class="stat-top"><small>Negociado</small></div>{% include 'dashboards/_technician_goal.html' %}</article>
     <article class="card stat-card"><div class="stat-top"><small>% atingimento</small></div>{% include 'dashboards/_technician_percent.html' %}</article>{% endif %}
   </div>
   <section class="card panel-table-card" aria-labelledby="panel-detail-title">
