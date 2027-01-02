@@ -283,6 +283,9 @@ class DailySnapshotItem(models.Model):
                 name="uniq_snapshot_plate_ss",
             )
         ]
+        indexes = [
+            models.Index(fields=["plate", "service_order"], name="snapshot_plate_ss_idx")
+        ]
 
 
 class FirstDailySnapshot(models.Model):
@@ -370,4 +373,7 @@ class DeliveryConfirmation(models.Model):
             models.UniqueConstraint(
                 fields=["episode", "confirmed_date"], name="uniq_delivery_episode_day"
             )
+        ]
+        indexes = [
+            models.Index(fields=["plate", "service_order"], name="delivery_plate_ss_idx")
         ]

@@ -1,0 +1,9 @@
+<form class="card filter-panel" method="get" data-panel-form>
+  <div class="filter-title">{% include 'corporate_access/components/icon.html' with name='filter' %} Filtrar o painel</div>
+  <input type="hidden" name="ordem" value="{{ sort }}"><input type="hidden" name="dir" value="{{ direction }}">
+  <div class="panel-filter-grid">
+    {% for field in form %}<div class="filter-field"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{{ field.errors }}</div>{% endfor %}
+    <div class="filter-actions"><button class="btn btn-brand">Aplicar filtros</button><a class="btn btn-outline-secondary" href="{% url 'technician_panel' %}">Limpar</a></div>
+  </div>
+  <p class="filter-guidance">Escolha qualquer dia da semana: o painel considera de segunda a domingo. Sem escolha, mostra a última semana fechada.</p>
+</form>

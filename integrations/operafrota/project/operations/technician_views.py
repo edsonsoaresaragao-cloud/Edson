@@ -22,6 +22,13 @@ from suppliers.technician_directory import (
     sync_technicians,
     technician_revision,
 )
+from suppliers.technician_goals import (
+    effective_goal,
+    goal_changes,
+    set_weekly_goal,
+    week_start,
+    with_weekly_goal,
+)
 from .forms import TechnicianForm
 
 
@@ -66,8 +73,11 @@ def technician_list(request):
         )
         return redirect(_directory_url(tax))
     q, nde = request.GET.get("q", "").strip(), request.GET.get("nde", "")
-    technicians = Technician.objects.select_related("origin_region").annotate(
-        supplier_count=Count("supplier_references")
+    technicians = with_weekly_goal(
+        Technician.objects.select_related("origin_region").annotate(
+            supplier_count=Count("supplier_references")
+        ),
+        week_start(),
     )
     if nde:
         technicians = technicians.filter(origin_region__code=nde)
@@ -113,18 +123,31 @@ def technician_edit(request, pk=None):
             "origin_region": (
                 technician.origin_region_id if technician else request.GET.get("nde")
             ),
+            "weekly_goal": (
+                effective_goal(technician, week_start()) if technician else None
+            ),
+            "goal_valid_from": week_start(),
             "revision": technician_revision(technician) if technician else "",
         },
     )
     if request.method == "POST" and form.is_valid():
         try:
-            saved = save_technician(
-                actor=request.user,
-                name=form.cleaned_data["name"],
-                origin_region=form.cleaned_data["origin_region"],
-                technician_id=technician.pk if technician else None,
-                revision=form.cleaned_data["revision"],
-            )
+            with transaction.atomic():
+                saved = save_technician(
+                    actor=request.user,
+                    name=form.cleaned_data["name"],
+                    origin_region=form.cleaned_data["origin_region"],
+                    technician_id=technician.pk if technician else None,
+                    revision=form.cleaned_data["revision"],
+                )
+                # A request without the field keeps the goal; an empty field ends it.
+                if "weekly_goal" in request.POST:
+                    set_weekly_goal(
+                        actor=request.user,
+                        technician=saved,
+                        plates=form.cleaned_data["weekly_goal"],
+                        valid_from=form.cleaned_data["goal_valid_from"],
+                    )
         except ValidationError as exc:
             form.add_error(None, exc)
         except IntegrityError:
@@ -148,6 +171,7 @@ def technician_edit(request, pk=None):
         {
             "form": form,
             "technician": technician,
+            "goal_changes": goal_changes(technician) if technician else [],
             "return_cnpj": tax,
             "directory_url": _directory_url(tax),
             "supplier_count": (

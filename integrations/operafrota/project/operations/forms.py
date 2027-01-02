@@ -1,6 +1,7 @@
 from django import forms
 from suppliers.models import Technician
 from suppliers.technician_directory import nde_regions
+from suppliers.technician_goals import MAX_WEEKLY_GOAL, week_start
 
 
 class WorkbookUploadForm(forms.Form):
@@ -55,10 +56,29 @@ class TechnicianForm(forms.Form):
     origin_region = forms.ModelChoiceField(
         label="NDE de origem", queryset=None, empty_label="Selecione o NDE"
     )
+    weekly_goal = forms.IntegerField(
+        label="Placas negociadas por semana",
+        required=False,
+        min_value=0,
+        max_value=MAX_WEEKLY_GOAL,
+        help_text="Quantidade de placas com SS concluída. Deixe vazio para ficar sem meta.",
+        widget=forms.NumberInput(attrs={"step": "1", "inputmode": "numeric"}),
+    )
+    goal_valid_from = forms.DateField(
+        label="Válida a partir da semana",
+        required=False,
+        input_formats=["%Y-%m-%d"],
+        widget=forms.DateInput(format="%Y-%m-%d", attrs={"type": "date"}),
+        help_text=(
+            "Escolha qualquer dia da semana atual ou de uma semana futura; a meta vale "
+            "a partir da segunda-feira, até ser alterada. Semanas anteriores não mudam."
+        ),
+    )
     revision = forms.CharField(widget=forms.HiddenInput, required=False)
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["origin_region"].queryset = nde_regions()
+        self.fields["goal_valid_from"].widget.attrs["min"] = week_start().isoformat()
         for field in self.fields.values():
             field.widget.attrs["class"] = "form-control"

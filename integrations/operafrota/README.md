@@ -195,6 +195,21 @@ Os cartões de oficinas visitadas, pendentes e cobertura no NPS seguem o mesmo m
 
 As novas senhas usam PBKDF2; os formatos antigos PBKDF2/PBKDF2-SHA1/scrypt continuam verificáveis. Não há seed automático, criação de alunos/usuários fictícios ou redefinição automática de perfis existentes.
 
+### Painel Técnicos e meta semanal
+
+**Painel Técnicos**, no menu principal (`/operafrota/painel-tecnicos/`), mostra a produção semanal por técnico, comparada à meta negociada. Cards, tabela e detalhe usam o mesmo serviço, `dashboards/technician_panel.py`. Exige `tracking.view_episode`; quem não tem `tracking.view_all_episodes` vê somente a própria carteira, com a média geral apenas como número.
+
+- **Conclusão:** as planilhas não trazem data de conclusão nem situação da SS. A produção usa os registros do botão **Confirmar entrega** (`DeliveryConfirmation`). Cada par SS + placa conta uma vez, na semana da primeira confirmação ainda válida. Saída da base sem confirmação não conta.
+- **Reabertura:** a confirmação deixa de contar quando o par está em uma base de dia posterior, está marcado como Prorrogado ou o acompanhamento foi reaberto depois dela. Uma nova confirmação volta a contar, na sua própria semana.
+- **Semana:** segunda a domingo, em `America/Sao_Paulo`. O padrão é a última semana fechada.
+- **Técnico:** referência confirmada por CNPJ na Base única, pelo cadastro atual. Trocar o técnico de um CNPJ também muda a atribuição das semanas anteriores. A SS não registra o técnico que concluiu; o usuário de acesso em `assigned_to` não é tratado como técnico. Sem referência, a conclusão aparece em **Sem técnico vinculado**.
+- **Parados e dias parado:** posição atual, com a regra do Monitoramento (presente na base, sem fechamento, placas distintas e maior tempo entre as SS da placa).
+- **Média geral:** técnicos com ao menos um fornecedor vinculado, em todos os NDEs. Dias parado é a média por placa parada.
+
+A meta fica em **Técnicos por NDE → Editar**, nos campos **Placas negociadas por semana** e **Válida a partir da semana**. Vazio significa sem meta. Somente administradores alteram, e somente da semana atual em diante. `TechnicianWeeklyGoal` guarda uma linha por segunda-feira de vigência; a auditoria `technician.goal` guarda autor, data, valor anterior e novo valor. Importações e **Buscar nomes nas fontes** não tocam nas metas.
+
+As migrations `suppliers.0009_technician_weekly_goal` (tabela de metas) e `tracking.0016_production_indexes` (índices por placa e SS) são aditivas e reversíveis. Reverter a `0009` remove a tabela de metas; faça backup antes se já houver metas cadastradas.
+
 ## Atualizar o botão e a página do portal
 
 Se o menu ainda não mostra OperaFrota e `/operafrota` retorna “Conteúdo não encontrado”, confira a saída do Console. Um erro de preparação do SQLite antes do build interrompe uma sequência encadeada com `&&` e deixa a imagem anterior do portal em execução.

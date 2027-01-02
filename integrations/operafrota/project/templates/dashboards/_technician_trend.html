@@ -1,0 +1,1 @@
+{% if trend %}<span class="panel-trend {% if trend.better %}is-better{% else %}is-worse{% endif %}" title="{{ trend.text|capfirst }}"><span aria-hidden="true">{{ trend.symbol }}</span><span class="visually-hidden"> {{ trend.text }}, {% if trend.better %}melhor{% else %}pior{% endif %}</span></span>{% endif %}
