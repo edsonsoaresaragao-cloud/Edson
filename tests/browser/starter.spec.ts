@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { installSpeech } from "./support/part-narration";
 import { starterParts, starterStages } from "../../src/lib/starter-parts";
 import {
   disableSmoothScroll,
@@ -117,6 +118,28 @@ test("movimento real altera a imagem e a pausa mantém o quadro", async ({
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
+  // A voz real do sistema pode falhar no Chromium do CI e deslocar a etapa.
+  // Como nos testes de transmissão, mantenha a narração determinística.
+  await installSpeech(page, true);
+  await page.addInitScript(() => {
+    const original = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (
+      this: HTMLCanvasElement,
+      kind: string,
+      ...args: unknown[]
+    ) {
+      // Leia os pixels realmente renderizados (não o layout da página).
+      // Esta opção é exclusiva do teste e não altera os modelos ou sua física.
+      if (["webgl", "webgl2", "experimental-webgl"].includes(kind)) {
+        const options = (args[0] || {}) as WebGLContextAttributes;
+        return Reflect.apply(original, this, [
+          kind,
+          { ...options, preserveDrawingBuffer: true },
+        ]);
+      }
+      return Reflect.apply(original, this, [kind, ...args]);
+    } as typeof original;
+  });
   await installVisibilityBatch(page, ".starter-explorer .suspension-canvas");
   await page.goto(path);
   await disableSmoothScroll(page);
@@ -129,10 +152,14 @@ test("movimento real altera a imagem e a pausa mantém o quadro", async ({
     .click();
   await root.locator(".starter-steps button").nth(2).click();
   await root.getByRole("slider", { name: /Velocidade didática/ }).press("End");
-  const stage = root.locator(".starter-stage"), host = stage.locator(".suspension-canvas");
+  const stage = root.locator(".starter-stage"),
+    host = stage.locator(".suspension-canvas"),
+    canvas = host.locator("canvas");
   const animationTime = () => host.evaluate((element) => Number(element.dataset.animationTime));
-  // A imagem deve ser do modelo, sem o cabeçalho fixo que pode sobrepor o canvas no celular.
-  const snapshot = () => stage.screenshot({ style: "header{visibility:hidden!important}" });
+  // O framebuffer WebGL não inclui cabeçalho fixo, voz, scroll ou WhatsApp.
+  // A igualdade continua exata, pixel a pixel do modelo em movimento/pausa.
+  const snapshot = () =>
+    canvas.evaluate((element) => (element as HTMLCanvasElement).toDataURL("image/png"));
   await showModel(host);
   await expect(host).toHaveAttribute("data-animation-paused", "true");
   const before = await snapshot();
@@ -156,10 +183,12 @@ test("movimento real altera a imagem e a pausa mantém o quadro", async ({
   await showModel(host);
   const stillTime = await animationTime();
   const still = await snapshot();
-  expect(still.equals(before)).toBe(false);
+  expect(before).toMatch(/^data:image\/png;base64,/);
+  expect(still).toMatch(/^data:image\/png;base64,/);
+  expect(still).not.toBe(before);
   await page.waitForTimeout(180);
   expect(await animationTime()).toBe(stillTime);
-  expect((await snapshot()).equals(still)).toBe(true);
+  expect(await snapshot()).toBe(still);
 });
 
 test("sem WebGL mantém desenho, imagens, seleção e etapas manuais", async ({

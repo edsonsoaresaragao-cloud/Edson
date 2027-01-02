@@ -213,6 +213,19 @@ test("automática: explosão, imagens, etiquetas, foco e câmera com voz", async
       await page.evaluate(() => window.__speechRecorder.calls.length),
     ).toBe(before + 1);
   }
+  expect(errors).toEqual([]);
+});
+
+// As vistas detalhadas também usam WebGL real, mas têm seu próprio orçamento
+// de execução: as capturas de software podem demorar no runner compartilhado.
+test("automática: vistas de conversor e planetário, retorno ao conjunto", async ({
+  page,
+}, info) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await ready(page, true);
+  const root = rootFor(page),
+    detail = root.locator(".transmission-selected-detail");
   await root
     .getByRole("button", {
       name: "Conversor de torque em detalhe",
