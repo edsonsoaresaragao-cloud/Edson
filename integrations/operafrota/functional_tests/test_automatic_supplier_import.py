@@ -255,7 +255,11 @@ class AutomaticSupplierImportTests(TestCase):
         ).content.decode("utf-8-sig")
         self.assertIn("AUT1A23", csv)
         self.assertIn(TECH, csv)
-        self.assertEqual(reference_row(TAX).origin, "Importar planilha · GF")
+        reference = reference_row(TAX)
+        self.assertEqual(reference.state, "automatic")
+        self.assertTrue(reference.reference.automatically_linked)
+        self.assertIn("NDE3", reference.origin)
+        self.assertEqual(reference.registrations[0].import_job.segment, "GF")
 
     def test_cnpj_with_or_without_mask_reuses_legacy_registration_and_keeps_filters_working(
         self,
@@ -537,7 +541,9 @@ class AutomaticSupplierImportTests(TestCase):
             [self.row(name="=2+2", technician="=1+1")], name="=origem.xlsx"
         )
         self.finish(job)
-        csv = self.client.get(reverse("vehicles:export_csv")).content.decode("utf-8-sig")
+        csv = self.client.get(reverse("vehicles:export_csv")).content.decode(
+            "utf-8-sig"
+        )
         self.assertIn("'=2+2", csv)
         self.assertIn("'=1+1", csv)
         response = self.client.get(

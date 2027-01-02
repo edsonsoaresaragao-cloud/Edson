@@ -22,6 +22,8 @@ STATES = {
     "unique": "Técnico único",
     "linked": "Definido no cadastro",
     "reviewed": "Revisado nesta base",
+    "automatic": "Vinculado ao cadastro por NDE",
+    "unmatched": "Nome sem correspondência no cadastro",
     "conflict": "Divergência entre fontes",
     "missing": "Sem técnico informado",
     "default": "Nome padrão — validar",
@@ -29,7 +31,15 @@ STATES = {
     "inactive": "Usuário vinculado inativo",
     "invalid": "CNPJ inválido — conferir",
 }
-PENDING_STATES = {"conflict", "missing", "default", "stale", "inactive", "invalid"}
+PENDING_STATES = {
+    "conflict",
+    "missing",
+    "default",
+    "stale",
+    "inactive",
+    "invalid",
+    "unmatched",
+}
 
 
 def _digest(value):
@@ -89,6 +99,7 @@ def _group_row(tax_id, members, reference, latest_batch_id):
         file="",
         seen_at=None,
         considered=True,
+        nde=None,
     ):
         parts = (
             [str(value or "")]
@@ -122,6 +133,11 @@ def _group_row(tax_id, members, reference, latest_batch_id):
                     "file": file,
                     "seen_at": seen_at,
                     "considered": considered,
+                    "nde": (
+                        nde
+                        if nde is not None
+                        else (supplier.region.code if supplier.region_id else "")
+                    ),
                 }
             )
 
@@ -163,6 +179,7 @@ def _group_row(tax_id, members, reference, latest_batch_id):
                 file=catalog.source_name,
                 seen_at=catalog.imported_at,
                 considered=current,
+                nde=catalog.district,
             )
         daily = getattr(supplier, "import_source", None)
         if daily and daily.import_job.state == "done" and daily.import_job.confirmed_at:
@@ -175,6 +192,7 @@ def _group_row(tax_id, members, reference, latest_batch_id):
                     f"Importar planilha · {daily.import_job.segment}",
                     file=daily.import_job.original_name,
                     seen_at=daily.observed_at,
+                    nde=candidate.get("nde", ""),
                 )
 
     grouped = defaultdict(list)
@@ -232,6 +250,7 @@ def _group_row(tax_id, members, reference, latest_batch_id):
                         if reference.technician_id
                         else None
                     ),
+                    "automatic": reference.automatically_linked,
                 }
             ),
         }
@@ -244,12 +263,16 @@ def _group_row(tax_id, members, reference, latest_batch_id):
     distinct_owner_ids = {s["owner_id"] for s in authoritative}
     if not reviewable:
         state = "invalid"
-    elif reference:
+    elif reference and (reference.technician_id or not reference.automatically_linked):
         if reference.technician_id:
             technician = reference.technician.name
             origin = f"Base única · {reference.technician.origin_region.code}"
+            if reference.automatically_linked:
+                origin += " · vínculo automático ao cadastro"
             state = (
-                "stale" if reference.source_fingerprint != fingerprint else "reviewed"
+                "stale"
+                if reference.source_fingerprint != fingerprint
+                else "automatic" if reference.automatically_linked else "reviewed"
             )
         elif reference.source_fingerprint != fingerprint:
             state = "stale"
@@ -259,6 +282,14 @@ def _group_row(tax_id, members, reference, latest_batch_id):
                 reference.technician_name,
                 "Revisão do administrador nesta base",
             )
+    elif reference and reference.automatically_linked:
+        named = [c for c in names if any(s["kind"] != "owner" for s in c["sources"])]
+        if len(named) > 1:
+            state = "conflict"
+        elif named and named[0]["key"] == name_key("Giancarlo Nunes"):
+            state = "default"
+        else:
+            state = "unmatched" if names else "missing"
     elif len(distinct_owner_ids) > 1:
         state = "conflict"
     elif authoritative:
@@ -319,6 +350,7 @@ def registry_rows():
             "reviewed_by", "technician__origin_region"
         ).only(
             "id",
+            "automatically_linked",
             "tax_id",
             "technician_name",
             "reason",
@@ -364,6 +396,7 @@ def registry_rows():
             "nps_catalog__id",
             "nps_catalog__supplier_id",
             "nps_catalog__owner_name",
+            "nps_catalog__district",
             "nps_catalog__source_name",
             "nps_catalog__imported_at",
             "nps_catalog__import_batch_id",
@@ -508,6 +541,7 @@ def review_reference(*, actor, tax_id, technician, reason, revision, directory_v
             "reason": reason,
             "reviewed_by": actor,
             "source_fingerprint": row.fingerprint,
+            "automatically_linked": False,
         },
     )
     AuditEvent.log(

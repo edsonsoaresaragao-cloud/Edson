@@ -63,6 +63,7 @@ class TechnicianMigrationTests(TransactionTestCase):
             self.assertEqual(review.technician.origin_region_id, region.pk)
             after = list(NewReference.objects.values())[0]
             after.pop("technician_id")
+            self.assertFalse(after.pop("automatically_linked"))
             self.assertEqual(after, before["reviews"][0])
             self.assertTrue(
                 current.get_model("suppliers", "TechnicianAlias").objects.exists()

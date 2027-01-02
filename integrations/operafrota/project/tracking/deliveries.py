@@ -59,6 +59,8 @@ def confirm_delivery(*, episode, user, **update_values):
             "service_order": current.service_order,
             "segment": current.vehicle.segment,
             "confirmed_status": update_values.get("status") or current.status,
+            "confirmed_supplier": current.supplier,
+            "supplier_captured": True,
             "confirmed_at": now,
         },
     )

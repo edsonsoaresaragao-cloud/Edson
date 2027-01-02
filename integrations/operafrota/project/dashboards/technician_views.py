@@ -9,6 +9,9 @@ from django.http import Http404
 from django.shortcuts import render
 from django.urls import reverse
 from django.views.decorators.http import require_safe
+from accounts.access import visible_suppliers
+from suppliers.models import Technician
+from vehicles.filtering import complete_tax_id
 
 from suppliers.technician_directory import nde_regions
 from suppliers.technician_goals import week_start
@@ -42,30 +45,58 @@ class PanelFilterForm(forms.Form):
         error_messages={"invalid": "Informe uma data válida para a semana."},
     )
     nde = forms.ChoiceField(label="NDE", required=False)
+    tecnico = forms.ChoiceField(label="Técnico", required=False)
     q = forms.CharField(
-        label="Técnico",
+        label="Busca por nome",
         required=False,
         max_length=150,
         widget=forms.TextInput(attrs={"placeholder": "Pesquisar técnico"}),
     )
 
-    def __init__(self, params):
+    def __init__(self, params, user):
         super().__init__(
             {
                 "semana": params.get("semana") or last_closed_week().isoformat(),
-                "nde": params.get("nde", ""),
+                "nde": params.get("nde", "").strip().upper(),
+                "tecnico": params.get("tecnico", ""),
                 "q": params.get("q", ""),
             }
         )
-        self.fields["nde"].choices = [("", "Todos os NDEs")] + [
-            (region.code, region.code) for region in nde_regions()
+        people = Technician.objects.select_related("origin_region")
+        if not user.has_perm("tracking.view_all_episodes"):
+            taxes = [
+                tax
+                for raw in visible_suppliers(user).values_list("tax_id", flat=True)
+                if (tax := complete_tax_id(raw))
+            ]
+            people = people.filter(supplier_references__tax_id__in=taxes).distinct()
+        self.people = {str(person.pk): person for person in people}
+        self.technician_options = [
+            {
+                "value": str(person.pk),
+                "text": f"{person.name} · {person.origin_region.code}",
+                "nde": person.origin_region.code,
+            }
+            for person in self.people.values()
         ]
+        regions = nde_regions()
+        if not user.has_perm("tracking.view_all_episodes"):
+            regions = regions.filter(
+                pk__in={p.origin_region_id for p in self.people.values()}
+            )
+        self.fields["nde"].choices = [("", "Todos os NDEs")] + [
+            (r.code, r.code) for r in regions
+        ]
+        self.fields["tecnico"].choices = [("", "Todos os técnicos")] + [
+            (p["value"], p["text"]) for p in self.technician_options
+        ]
+        self.fields["tecnico"].widget.attrs["data-panel-technician"] = ""
         self.fields["semana"].widget.attrs["max"] = (
             week_start() + timedelta(days=6)
         ).isoformat()
         for name, field in self.fields.items():
             field.widget.attrs["class"] = (
-                "form-select" if name == "nde" else "form-control"
+                "form-select" if name in {"nde", "tecnico"} else "form-control"
             )
 
     def clean_semana(self):
@@ -78,6 +109,13 @@ class PanelFilterForm(forms.Form):
                 "Escolha a semana atual ou uma semana anterior."
             )
         return monday
+
+    def clean(self):
+        values = super().clean()
+        person = self.people.get(values.get("tecnico"))
+        if person and values.get("nde") and person.origin_region.code != values["nde"]:
+            self.add_error("tecnico", "Selecione um técnico do NDE escolhido.")
+        return values
 
 
 def _ordering(params):
@@ -92,9 +130,14 @@ def _ordering(params):
 
 def _load(request, build):
     """Filters, period and a visible error state shared by panel and detail."""
-    form = PanelFilterForm(request.GET)
+    form = PanelFilterForm(request.GET, request.user)
     sort, direction = _ordering(request.GET)
-    context = {"form": form, "sort": sort, "direction": direction}
+    context = {
+        "form": form,
+        "sort": sort,
+        "direction": direction,
+        "technician_options": form.technician_options,
+    }
     status = 200
     if form.is_valid():
         monday = form.cleaned_data["semana"]
@@ -103,6 +146,7 @@ def _load(request, build):
             "semana": monday.isoformat(),
             "nde": form.cleaned_data["nde"],
             "q": form.cleaned_data["q"],
+            "tecnico": form.cleaned_data["tecnico"],
         }
         context["query"] = urlencode({**filters, "ordem": sort, "dir": direction})
         try:
@@ -141,7 +185,13 @@ def technician_panel(request):
             )
         return {
             "headers": headers,
-            **panel.select(filters["nde"], filters["q"], sort, direction == "desc"),
+            **panel.select(
+                filters["nde"],
+                filters["q"],
+                sort,
+                direction == "desc",
+                filters["tecnico"],
+            ),
         }
 
     context, status = _load(request, build)
@@ -153,7 +203,14 @@ def technician_panel(request):
 @require_safe
 def technician_panel_detail(request, pk=None):
     def build(panel, filters, sort, direction):
-        row = panel.technician_row(pk) if pk else panel.unlinked
+        selection = panel.select(
+            filters["nde"], filters["q"], sort, direction == "desc", filters["tecnico"]
+        )
+        row = (
+            next((row for row in selection["rows"] if row["technician"].pk == pk), None)
+            if pk
+            else selection["unlinked"]
+        )
         if row is None:
             raise Http404("Técnico não encontrado.")
         return {"row": row}

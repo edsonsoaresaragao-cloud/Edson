@@ -61,7 +61,7 @@ class TechnicianForm(forms.Form):
         required=False,
         min_value=0,
         max_value=MAX_WEEKLY_GOAL,
-        help_text="Quantidade de placas com SS concluída. Deixe vazio para ficar sem meta.",
+        help_text="Meta em pares placa + SS concluídos. A mesma placa com duas SS conta duas vezes. Deixe vazio para ficar sem meta.",
         widget=forms.NumberInput(attrs={"step": "1", "inputmode": "numeric"}),
     )
     goal_valid_from = forms.DateField(

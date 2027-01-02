@@ -1,10 +1,10 @@
 {% extends 'base.html' %}{% load static %}
 {% block title %}{{ row.name|default:'Produção do técnico' }} | Painel Técnicos | OperaFrota{% endblock %}
-{% block extra_styles %}<link rel="stylesheet" href="{% static 'css/technician-panel.css' %}">{% endblock %}
+{% block extra_styles %}<link rel="stylesheet" href="{% static 'css/technician-panel.css' %}?v=inheritance-2">{% endblock %}
 {% block content %}
 <div class="technician-panel">
   <div class="page-head"><div><p class="eyebrow">PAINEL TÉCNICOS / DETALHE</p><h1>{{ row.name|default:'Produção do técnico' }}</h1>{% if row %}<p class="text-muted">{% if row.nde %}{{ row.nde }} · {% endif %}Semana de {{ panel.monday|date:'d/m/Y' }} a {{ panel.sunday|date:'d/m/Y' }}{% if panel.in_progress %} · em andamento{% endif %}</p>{% endif %}</div><a class="btn btn-outline-secondary" href="{{ back_url }}">Voltar ao painel</a></div>
-  {% if form.errors %}<div class="alert alert-danger" role="alert">Semana ou NDE inválido. Volte ao painel e escolha os filtros novamente.</div>
+  {% if form.errors %}<div class="alert alert-danger" role="alert">Filtros inválidos. Volte ao painel e escolha os filtros novamente.</div>
   {% elif load_error %}<div class="alert alert-danger" role="alert">Não foi possível carregar o detalhe agora. Atualize a página em alguns instantes.</div>
   {% else %}
   {% if panel.restricted %}<p class="panel-note">A lista mostra somente as placas da sua carteira.</p>{% endif %}
@@ -16,8 +16,8 @@
   <section class="card panel-table-card" aria-labelledby="panel-detail-title">
     <div class="technician-heading"><h2 id="panel-detail-title">SS e placas concluídas</h2><span class="text-muted small">{{ row.conclusions|length }} linha{{ row.conclusions|length|pluralize }}</span></div>
     <div class="table-responsive" role="region" tabindex="0" aria-label="SS e placas concluídas na semana"><table class="table panel-detail-table">
-      <thead><tr><th scope="col">SS</th><th scope="col">Placa</th><th scope="col">Fornecedor</th><th scope="col">CNPJ</th><th scope="col">Data de conclusão</th><th scope="col">Origem do vínculo</th></tr></thead>
-      <tbody>{% for item in row.conclusions %}<tr data-conclusion><td>{{ item.service_order }}</td><td><a href="{% url 'tracking:detail' item.episode_id %}">{{ item.plate }}</a></td><td>{{ item.supplier|default:'Sem fornecedor' }}</td><td>{{ item.tax_id|default:'-' }}</td><td>{{ item.concluded_at|date:'d/m/Y H:i' }}</td><td>{{ item.origin }}</td></tr>{% empty %}<tr><td colspan="6" class="table-empty">Nenhuma SS concluída nesta semana.</td></tr>{% endfor %}</tbody>
+      <thead><tr><th scope="col">SS</th><th scope="col">Placa</th><th scope="col">Fornecedor</th><th scope="col">CNPJ</th><th scope="col">Data de conclusão</th><th scope="col">Baixa</th><th scope="col">Origem do vínculo</th></tr></thead>
+      <tbody>{% for item in row.conclusions %}<tr data-conclusion><td>{{ item.service_order }}</td><td>{% if item.episode_id %}<a href="{% url 'tracking:detail' item.episode_id %}">{{ item.plate }}</a>{% else %}{{ item.plate }}{% endif %}</td><td>{{ item.supplier|default:'Sem fornecedor' }}</td><td>{{ item.tax_id|default:'-' }}</td><td>{% if item.source == 'Saída na importação' %}{{ item.concluded_on|date:'d/m/Y' }}{% else %}{{ item.concluded_at|date:'d/m/Y H:i' }}{% endif %}</td><td>{{ item.source }}</td><td>{{ item.origin }}{% if can_administer_operafrota and item.origin == "Sem vínculo" and item.tax_key %} · <a href="{% url 'operations:supplier_reference_review' item.tax_key %}">Vincular técnico</a>{% endif %}</td></tr>{% empty %}<tr><td colspan="7" class="table-empty">Nenhuma SS concluída nesta semana.</td></tr>{% endfor %}</tbody>
     </table></div>
   </section>
   {% endif %}

@@ -1,4 +1,4 @@
-.panel-filter-grid { display: grid; grid-template-columns: minmax(160px, .8fr) minmax(150px, .8fr) minmax(200px, 1.4fr) auto; gap: 12px; align-items: end; }
+.panel-filter-grid { display: grid; grid-template-columns: minmax(155px, .8fr) minmax(125px, .6fr) minmax(220px, 1.3fr) minmax(150px, .9fr) auto; gap: 12px; align-items: end; }
 .panel-filter-grid > * { min-width: 0; }
 .panel-filter-grid .errorlist { padding-left: 18px; margin-bottom: 0; }
 .technician-panel .filter-guidance { margin: 12px 0 0; color: var(--muted); font-size: 11px; }

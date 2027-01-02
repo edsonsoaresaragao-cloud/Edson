@@ -330,4 +330,7 @@ def invalidate_imports(job_ids, *, actor, reason):
                 **stats,
             },
         )
+    from suppliers.technician_links import reconcile_technician_links
+
+    reconcile_technician_links(actor)
     return stats
