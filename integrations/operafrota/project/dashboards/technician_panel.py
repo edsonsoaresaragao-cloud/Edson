@@ -140,7 +140,8 @@ def _totals(rows):
         total.park(group.parked)
     with_goal = [row for row in rows if row["goal"]]
     result = total.row()
-    result["goal"] = sum(row["goal"] for row in with_goal)
+    registered = [row for row in rows if row["goal"] is not None]
+    result["goal"] = sum(row["goal"] for row in registered) if registered else None
     realized = sum(row["realized"] for row in with_goal)
     result["reached"] = bool(result["goal"]) and realized >= result["goal"]
     result["percent"] = realized * 100 / result["goal"] if result["goal"] else None
@@ -158,12 +159,16 @@ class TechnicianPanel:
         self.restricted = not user.has_perm("tracking.view_all_episodes")
         self.technicians = list(Technician.objects.select_related("origin_region"))
         self.goals = {}
-        for technician, plates in (
-            TechnicianWeeklyGoal.objects.filter(valid_from__lte=monday)
-            .order_by("valid_from")
-            .values_list("technician_id", "plates")
-        ):
-            self.goals[technician] = plates
+        self.upcoming_goals = {}
+        for technician, plates, valid_from in TechnicianWeeklyGoal.objects.order_by(
+            "valid_from"
+        ).values_list("technician_id", "plates", "valid_from"):
+            if valid_from <= monday:
+                self.goals[technician] = plates
+            else:
+                self.upcoming_goals.setdefault(
+                    technician, {"plates": plates, "valid_from": valid_from}
+                )
         self.links = {
             _valid_tax(tax): technician
             for tax, technician in SupplierTechnicianReference.objects.filter(
@@ -212,6 +217,7 @@ class TechnicianPanel:
         else:
             self.rows, self.unlinked = everything
         for row in self.rows:
+            row["upcoming_goal"] = self.upcoming_goals.get(row["technician"].pk)
             row["trends"] = _trends(row, self.averages)
 
     def _rows(self, conclusions, suppliers, parked):

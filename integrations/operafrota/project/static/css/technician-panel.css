@@ -29,14 +29,17 @@
 .panel-trend.is-better { color: var(--good); }
 .panel-trend.is-worse { color: var(--danger); }
 .panel-percent { display: flex; align-items: center; gap: 9px; }
-.panel-percent progress { appearance: none; width: 92px; height: 10px; flex: 0 0 auto; border: 0; border-radius: 5px; overflow: hidden; background: var(--line); }
-.panel-percent progress::-webkit-progress-bar { background: var(--line); }
-.panel-percent.is-reached progress::-webkit-progress-value { background: var(--good); }
-.panel-percent.is-below progress::-webkit-progress-value { background: var(--danger); }
-.panel-percent.is-reached progress::-moz-progress-bar { background: var(--good); }
-.panel-percent.is-below progress::-moz-progress-bar { background: var(--danger); }
+.panel-percent-track { display: block; width: 92px; height: 10px; flex: 0 0 92px; border-radius: 5px; overflow: hidden; background: var(--line); }
+.panel-percent-fill { display: block; height: 100%; border-radius: inherit; }
+.panel-percent.is-reached .panel-percent-fill { background: var(--good); }
+.panel-percent.is-below .panel-percent-fill { background: var(--danger); }
 .panel-percent.is-reached strong { color: var(--good); }
 .panel-percent.is-below strong { color: var(--danger); }
+.panel-goal { max-width: 190px; white-space: normal; }
+.panel-goal > a { color: inherit; text-decoration: underline dotted; text-underline-offset: 3px; }
+.panel-goal > a:hover { color: var(--accent-text); }
+.panel-goal-hint { display: block; margin-top: 5px; font-size: 10px; line-height: 1.5; color: var(--muted); }
+.panel-cards .panel-goal > a, .panel-cards .panel-goal > span { display: block; font-size: 30px; line-height: 1.1; font-weight: 800; color: var(--ink); }
 .panel-rules { padding: 16px 20px; }
 .panel-rules summary { cursor: pointer; font-weight: 700; }
 .panel-rules ul { margin: 12px 0 0; padding-left: 18px; color: var(--muted); font-size: 12px; }

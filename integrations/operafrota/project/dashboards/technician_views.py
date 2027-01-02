@@ -137,6 +137,7 @@ def _load(request, build):
         "sort": sort,
         "direction": direction,
         "technician_options": form.technician_options,
+        "goal_directory_url": reverse("operations:technicians"),
     }
     status = 200
     if form.is_valid():
@@ -149,9 +150,21 @@ def _load(request, build):
             "tecnico": form.cleaned_data["tecnico"],
         }
         context["query"] = urlencode({**filters, "ordem": sort, "dir": direction})
+        goal_query = urlencode(
+            {"semana": monday.isoformat(), "painel": context["query"]}
+        )
+        context["goal_directory_url"] = (
+            f"{reverse('operations:technicians')}?{goal_query}"
+        )
         try:
             panel = TechnicianPanel(request.user, monday)
             context.update(panel=panel, **build(panel, filters, sort, direction))
+            for row in [*context.get("rows", []), context.get("row")]:
+                if row and row["technician"]:
+                    edit = reverse(
+                        "operations:technician_edit", args=[row["technician"].pk]
+                    )
+                    row["goal_url"] = f"{edit}?{goal_query}"
         except DatabaseError:
             logger.exception("Falha ao calcular o Painel Técnicos")
             context["load_error"] = True

@@ -1,7 +1,7 @@
 from django import forms
 from suppliers.models import Technician
 from suppliers.technician_directory import nde_regions
-from suppliers.technician_goals import MAX_WEEKLY_GOAL, week_start
+from suppliers.technician_goals import MAX_WEEKLY_GOAL
 
 
 class WorkbookUploadForm(forms.Form):
@@ -70,8 +70,8 @@ class TechnicianForm(forms.Form):
         input_formats=["%Y-%m-%d"],
         widget=forms.DateInput(format="%Y-%m-%d", attrs={"type": "date"}),
         help_text=(
-            "Escolha qualquer dia da semana atual ou de uma semana futura; a meta vale "
-            "a partir da segunda-feira, até ser alterada. Semanas anteriores não mudam."
+            "A meta vale a partir da segunda-feira escolhida, até a próxima alteração "
+            "já cadastrada. Você pode corrigir semanas anteriores; a mudança fica na auditoria."
         ),
     )
     revision = forms.CharField(widget=forms.HiddenInput, required=False)
@@ -79,6 +79,6 @@ class TechnicianForm(forms.Form):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["origin_region"].queryset = nde_regions()
-        self.fields["goal_valid_from"].widget.attrs["min"] = week_start().isoformat()
+        self.fields["goal_valid_from"].widget.attrs["min"] = "2000-01-03"
         for field in self.fields.values():
             field.widget.attrs["class"] = "form-control"
