@@ -209,6 +209,9 @@ def save_supplier_sources(job, sheet, records, actor):
     stats["technicians_created"] = (
         sync_technicians() if stats["supplier_sources"] else 0
     )
+    from suppliers.technician_links import reconcile_technician_links
+
+    stats["technician_links"] = reconcile_technician_links(actor)
     AuditEvent.log(
         actor,
         "supplier.import.sync",

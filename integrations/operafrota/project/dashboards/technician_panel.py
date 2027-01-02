@@ -1,20 +1,11 @@
-"""Weekly production by technician: one source for cards, table and detail.
+"""Weekly completed plate/SS pairs: one source for technician cards, table and detail."""
 
-Production is a unique SS + plate pair whose delivery was confirmed in the system.
-A confirmation stops counting when the same pair shows up in a base of a later day
-or when its follow-up is reopened, so the most recent situation always prevails.
-"""
-
-import re
 from collections import defaultdict
 from datetime import timedelta
 
-from django.contrib.contenttypes.models import ContentType
-from django.db.models import Max
 from django.utils import timezone
 
 from accounts.access import visible_episodes, visible_suppliers
-from audits.models import AuditEvent
 from suppliers.models import (
     SupplierTechnicianReference,
     Technician,
@@ -22,7 +13,8 @@ from suppliers.models import (
 )
 from suppliers.technician_directory import name_key
 from suppliers.technician_goals import week_start
-from tracking.models import DailySnapshotItem, DeliveryConfirmation, Episode
+from tracking.models import Episode
+from .technician_production import pair_key, week_conclusions
 from vehicles.filtering import complete_tax_id, format_tax_id
 from vehicles.models import Supplier
 
@@ -46,12 +38,6 @@ def last_closed_week():
     return week_start() - timedelta(days=7)
 
 
-def pair_key(plate, service_order):
-    return tuple(
-        re.sub(r"[\s-]+", "", str(value)).upper() for value in (plate, service_order)
-    )
-
-
 def _valid_tax(value):
     tax = complete_tax_id(value or "")
     return tax if tax and int(tax) else ""
@@ -61,62 +47,6 @@ def _ratio(total, quantity):
     return total / quantity if quantity else None
 
 
-def week_conclusions(monday):
-    """Each pair once, in the week of its first confirmation still in force."""
-    records = DeliveryConfirmation.objects.filter(
-        confirmed_update__isnull=False,
-        episode__is_deleted=False,
-        episode__vehicle__is_deleted=False,
-    )
-    sunday = monday + timedelta(days=6)
-    plates = records.filter(confirmed_date__range=(monday, sunday)).values("plate")
-    candidates = list(
-        records.filter(plate__in=plates)
-        .select_related("episode__supplier")
-        .order_by("confirmed_at", "pk")
-    )
-    if not candidates:
-        return []
-    last_open = {}
-    for plate, order, day in (
-        DailySnapshotItem.objects.filter(plate__in=plates)
-        .order_by()
-        .values_list("plate", "service_order")
-        .annotate(day=Max("snapshot__snapshot_date"))
-    ):
-        key = pair_key(plate, order)
-        last_open[key] = max(day, last_open.get(key, day))
-    reopened = dict(
-        AuditEvent.objects.filter(
-            action="reopen",
-            content_type=ContentType.objects.get_for_model(Episode),
-            object_id__in=Episode.objects.filter(vehicle__plate__in=plates).values(
-                "pk"
-            ),
-        )
-        .order_by()
-        .values_list("object_id")
-        .annotate(moment=Max("created_at"))
-    )
-    first = {}
-    for record in candidates:
-        key = pair_key(record.plate, record.service_order)
-        moment = reopened.get(record.episode_id)
-        if (
-            key in first
-            or record.prorrogated_at
-            or last_open.get(key, record.confirmed_date) > record.confirmed_date
-            or (moment and moment > record.confirmed_at)
-        ):
-            continue
-        first[key] = record
-    return [
-        record
-        for record in first.values()
-        if monday <= record.confirmed_date <= sunday
-    ]
-
-
 class _Group:
     def __init__(self, technician=None):
         self.technician = technician
@@ -124,10 +54,12 @@ class _Group:
         self.conclusions = []
         self.suppliers = set()
         self.parked = {}
+        self.parked_regions = defaultdict(set)
 
-    def park(self, plates):
+    def park(self, plates, region=""):
         for plate, days in plates.items():
             self.parked[plate] = max(days, self.parked.get(plate, 0))
+            self.parked_regions[plate].add(region)
 
     def row(self, goal=None):
         technician, realized = self.technician, len(self.conclusions)
@@ -140,9 +72,7 @@ class _Group:
             "goal": goal,
             "realized": realized,
             # A rounded label must not announce a goal that was not reached.
-            "percent": (
-                min(percent, 99.9) if goal and realized < goal else percent
-            ),
+            "percent": (min(percent, 99.9) if goal and realized < goal else percent),
             "reached": bool(goal) and realized >= goal,
             "portfolio": len(self.portfolio),
             "active_suppliers": len(self.suppliers),
@@ -213,9 +143,7 @@ def _totals(rows):
     result["goal"] = sum(row["goal"] for row in with_goal)
     realized = sum(row["realized"] for row in with_goal)
     result["reached"] = bool(result["goal"]) and realized >= result["goal"]
-    result["percent"] = (
-        realized * 100 / result["goal"] if result["goal"] else None
-    )
+    result["percent"] = realized * 100 / result["goal"] if result["goal"] else None
     if result["goal"] and not result["reached"]:
         result["percent"] = min(result["percent"], 99.9)
     return result
@@ -247,15 +175,32 @@ class TechnicianPanel:
         parked = list(
             Episode.objects.filter(
                 closed_at__isnull=True, bi_present=True, vehicle__is_deleted=False
-            ).values_list("pk", "vehicle_id", "supplier__tax_id", "bi_idle_days")
+            ).values_list(
+                "pk", "vehicle_id", "supplier__tax_id", "bi_idle_days", "region__code"
+            )
         )
         everything = self._rows(conclusions, suppliers, parked)
         self.averages = _summary(everything[0])
         if self.restricted:
-            episodes = set(visible_episodes(user).values_list("pk", flat=True))
+            episode_suppliers = dict(
+                visible_episodes(user).values_list("pk", "supplier_id")
+            )
+            episodes = set(episode_suppliers)
             allowed = set(visible_suppliers(user).values_list("pk", flat=True))
+            allowed_conclusions = []
+            for item in conclusions:
+                same_visible_supplier = item.episode_id in episodes and (
+                    item.supplier is None
+                    or item.supplier.pk == episode_suppliers[item.episode_id]
+                )
+                if same_visible_supplier or (
+                    item.supplier and item.supplier.pk in allowed
+                ):
+                    if item.episode_id not in episodes:
+                        item.episode_id = None
+                    allowed_conclusions.append(item)
             rows, self.unlinked = self._rows(
-                [item for item in conclusions if item.episode_id in episodes],
+                allowed_conclusions,
                 [item for item in suppliers if item[0] in allowed],
                 [item for item in parked if item[0] in episodes],
             )
@@ -281,7 +226,7 @@ class TechnicianPanel:
             if tax in self.links:
                 group_for(tax).portfolio.add(tax)
         for record in conclusions:
-            supplier = record.episode.supplier
+            supplier = record.supplier
             tax = _valid_tax(supplier.tax_id) if supplier else ""
             group = group_for(tax)
             group.conclusions.append(
@@ -291,25 +236,33 @@ class TechnicianPanel:
                     "service_order": record.service_order,
                     "supplier": supplier.display_name if supplier else "",
                     "tax_id": format_tax_id(tax),
+                    "tax_key": tax,
                     "concluded_at": record.confirmed_at,
+                    "concluded_on": record.confirmed_date,
+                    "source": record.source,
+                    "regions": record.regions,
                     "origin": "CNPJ" if group is not unlinked else "Sem vínculo",
                 }
             )
+            if group is not unlinked and tax:
+                group.portfolio.add(tax)
             if supplier:
                 group.suppliers.add(tax or supplier.pk)
-        for _, vehicle, raw, days in parked:
-            group_for(_valid_tax(raw)).park({vehicle: days or 0})
+        for _, vehicle, raw, days, region in parked:
+            group_for(_valid_tax(raw)).park({vehicle: days or 0}, region)
         return (
             [group.row(self.goals.get(pk)) for pk, group in groups.items()],
             unlinked.row(),
         )
 
-    def select(self, nde="", query="", sort="tecnico", descending=False):
+    def select(self, nde="", query="", sort="tecnico", descending=False, technician=""):
         key = name_key(query)
         rows = [
             row
             for row in self.rows
-            if (not nde or row["nde"] == nde) and key in row["name_key"]
+            if (not nde or row["nde"] == nde)
+            and key in row["name_key"]
+            and (not technician or row["technician"].pk == int(technician))
         ]
         rows.sort(key=lambda row: (row["name_key"], row["nde"]))
         field = SORT_KEYS[sort]
@@ -317,14 +270,41 @@ class TechnicianPanel:
         known.sort(key=lambda row: row[field], reverse=descending)
         rows = known + [row for row in rows if row[field] is None]
         summary = _summary(rows)
-        shown = rows if nde or key else [*rows, self.unlinked]
+        unlinked = self.unlinked_for(nde, query, technician)
+        show_unlinked = not (key or technician) and (
+            not nde or bool(unlinked["realized"] or unlinked["parked"])
+        )
+        shown = [*rows, unlinked] if show_unlinked else rows
         return {
             "rows": rows,
             "summary": summary,
             "trends": _trends(summary, self.averages),
             "totals": _totals(shown),
-            "show_unlinked_row": not (nde or key),
+            "show_unlinked_row": show_unlinked,
+            "unlinked": unlinked,
         }
+
+    def unlinked_for(self, nde="", query="", technician=""):
+        if not nde and not query and not technician:
+            return self.unlinked
+        group = _Group()
+        if not query and not technician:
+            group.conclusions = [
+                item for item in self.unlinked["conclusions"] if nde in item["regions"]
+            ]
+            group.suppliers = {
+                item["tax_id"] or item["supplier"] for item in group.conclusions
+            }
+            original = self.unlinked["group"]
+            group.park(
+                {
+                    plate: days
+                    for plate, days in original.parked.items()
+                    if nde in original.parked_regions[plate]
+                },
+                nde,
+            )
+        return group.row()
 
     def technician_row(self, pk):
         return next((row for row in self.rows if row["technician"].pk == pk), None)

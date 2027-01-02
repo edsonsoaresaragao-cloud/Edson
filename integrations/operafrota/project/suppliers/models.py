@@ -207,6 +207,7 @@ class TechnicianWeeklyGoal(models.Model):
 
 
 class SupplierTechnicianReference(models.Model):
+    automatically_linked = models.BooleanField(default=False)
     tax_id = models.CharField(
         max_length=14,
         unique=True,
@@ -224,6 +225,8 @@ class SupplierTechnicianReference(models.Model):
     source_fingerprint = models.CharField(max_length=64)
     reviewed_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
         on_delete=models.PROTECT,
         related_name="supplier_reference_reviews",
     )

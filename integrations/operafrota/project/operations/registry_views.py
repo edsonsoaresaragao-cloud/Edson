@@ -241,7 +241,9 @@ def supplier_registry_export(request):
     for row in rows:
         ref = row.reference
         reviewer = (
-            (ref.reviewed_by.get_full_name() or ref.reviewed_by.username) if ref else ""
+            (ref.reviewed_by.get_full_name() or ref.reviewed_by.username)
+            if ref and ref.reviewed_by_id
+            else "Sistema · vínculo automático" if ref else ""
         )
         append_text(
             main,

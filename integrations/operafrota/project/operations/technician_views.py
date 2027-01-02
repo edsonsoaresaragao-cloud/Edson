@@ -29,6 +29,7 @@ from suppliers.technician_goals import (
     week_start,
     with_weekly_goal,
 )
+from suppliers.technician_links import reconcile_technician_links
 from .forms import TechnicianForm
 
 
@@ -52,6 +53,7 @@ def technician_list(request):
         try:
             with transaction.atomic():
                 count = sync_technicians()
+                links = reconcile_technician_links(request.user)
                 # A single directory event records this explicit administrative sync.
                 if count:
                     target = Technician.objects.order_by("-pk").first()
@@ -69,7 +71,8 @@ def technician_list(request):
             return redirect(_directory_url(tax))
         messages.success(
             request,
-            f"Nomes das fontes conferidos. Técnicos acrescentados: {count}. Cadastros editados preservados.",
+            f"Nomes e vínculos conferidos. Técnicos acrescentados: {count}; "
+            f"CNPJs vinculados: {links['linked']}; referências antigas associadas: {links['repaired']}.",
         )
         return redirect(_directory_url(tax))
     q, nde = request.GET.get("q", "").strip(), request.GET.get("nde", "")

@@ -347,6 +347,11 @@ class UpdatePhoto(models.Model):
 
 
 class DeliveryConfirmation(models.Model):
+    confirmed_supplier = models.ForeignKey(
+        "vehicles.Supplier", null=True, blank=True, on_delete=models.PROTECT,
+        related_name="confirmed_deliveries",
+    )
+    supplier_captured = models.BooleanField(default=False)
     episode = models.ForeignKey(
         Episode, on_delete=models.PROTECT, related_name="delivery_confirmations"
     )

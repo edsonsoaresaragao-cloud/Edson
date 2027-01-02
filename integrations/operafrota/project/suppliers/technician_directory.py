@@ -218,6 +218,9 @@ def save_technician(*, actor, name, origin_region, technician_id=None, revision=
     )
     technician.save()
     _reserve_alias(technician, origin_region.pk, key)
+    from .technician_links import reconcile_technician_links
+
+    reconcile_technician_links(actor)
     AuditEvent.log(
         actor,
         "technician.update" if before else "technician.create",

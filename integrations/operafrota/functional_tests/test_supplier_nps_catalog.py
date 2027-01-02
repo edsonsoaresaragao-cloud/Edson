@@ -16,6 +16,7 @@ from suppliers.models import (
     NPSResponse,
     NPSSnapshot,
     SupplierNPSCatalog,
+    SupplierTechnicianReference,
     SupplierVisit,
 )
 from tracking.models import Episode, Stage, Status
@@ -327,7 +328,7 @@ class SupplierNPSCatalogTests(TestCase):
         self.assertContains(detail, "CENTRO DE MANUTENÇÃO SINTÉTICO")
         self.assertContains(detail, "NDE8")
 
-    def test_partial_nps_identity_does_not_borrow_operational_fields_in_the_list(
+    def test_partial_nps_identity_inherits_registered_technician_but_keeps_nps_fields(
         self,
     ):
         supplier = self.supplier()
@@ -339,10 +340,13 @@ class SupplierNPSCatalogTests(TestCase):
         identity = listed.catalog_identity
         self.assertEqual(identity.display_name, "Nome informado no NPS")
         self.assertEqual(identity.district, "")
-        self.assertEqual(identity.owner_name, "")
+        reference = SupplierTechnicianReference.objects.get(tax_id=TAX_A)
+        self.assertTrue(reference.automatically_linked)
+        self.assertEqual(identity.owner_name, reference.technician.name)
         self.assertEqual(identity.city, "")
         self.assertEqual(listed.nps_plates, 1)
-        for query in ["NDE12", "tecnico sintetico", "Cidade da rede"]:
+        self.assertEqual(set(self.by_tax(self.listing(q="tecnico sintetico"))), {TAX_A})
+        for query in ["NDE12", "Cidade da rede"]:
             self.assertEqual(self.by_tax(self.listing(q=query)), {})
         self.assertEqual(self.by_tax(self.listing(q="Nome vindo da rede")), {})
         self.assertEqual(SupplierNPSCatalog.objects.values().get(), before)

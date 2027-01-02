@@ -222,6 +222,8 @@ def network_import(request):
                     created += int(is_new)
                     updated += int(not is_new)
                 sync_technicians()
+                from suppliers.technician_links import reconcile_technician_links
+                reconcile_technician_links(request.user)
 
             messages.success(
                 request,
@@ -403,6 +405,8 @@ def nps_import(request):
                 batch.responses.add(*response_ids)
                 save_catalog(catalog_updates, batch)
                 sync_technicians()
+                from suppliers.technician_links import reconcile_technician_links
+                reconcile_technician_links(request.user)
 
             messages.success(
                 request,
