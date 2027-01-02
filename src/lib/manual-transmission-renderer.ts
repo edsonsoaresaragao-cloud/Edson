@@ -173,6 +173,9 @@ export function createManualTransmissionRenderer(
     host.dataset.inputAngle = String(motion.inputAngle);
     host.dataset.outputAngle = String(motion.outputAngle);
     host.dataset.gear = state.gear;
+    host.dataset.clutchEngaged = String(state.clutchEngaged);
+    host.dataset.animationPaused = String(paused);
+    host.dataset.animationSpeed = String(state.speed);
     host.dataset.frame = String(frameCount);
     drawing = false;
   }
@@ -203,8 +206,10 @@ export function createManualTransmissionRenderer(
     last = 0;
     if (reduced.matches) render(1, false);
     else render();
-    if (canMove() || (model.isTransitioning() && visible && !document.hidden))
+    if (canMove() || (model.isTransitioning() && visible && !document.hidden)) {
+      last = performance.now();
       frame = requestAnimationFrame(tick);
+    }
   }
   function resize() {
     const width = host.clientWidth || 900,
@@ -220,7 +225,13 @@ export function createManualTransmissionRenderer(
   controls.addEventListener("change", change);
   const size = new ResizeObserver(resize);
   const visibility = new IntersectionObserver((entries) => {
-    visible = entries[0].isIntersecting;
+    // A saída e o retorno podem chegar juntos após um quadro demorado.
+    const entry = entries.at(-1);
+    if (!entry) return;
+    const nextVisible = entry.isIntersecting;
+    host.dataset.animationVisible = String(nextVisible);
+    if (visible === nextVisible) return;
+    visible = nextVisible;
     sync();
   });
   size.observe(host);

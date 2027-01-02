@@ -1,6 +1,11 @@
 import { test, expect, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { installSpeech } from "./support/part-narration";
+import {
+  disableSmoothScroll,
+  installVisibilityBatch,
+  showModel,
+} from "./support/model-motion";
 import { transmissionParts } from "../../src/lib/manual-transmission-parts";
 
 const path =
@@ -12,7 +17,12 @@ async function ready(page: Page, reduced = false) {
     reducedMotion: reduced ? "reduce" : "no-preference",
   });
   await installSpeech(page, true);
+  await installVisibilityBatch(
+    page,
+    ".manual-transmission-explorer .transmission-canvas",
+  );
   await page.goto(path);
+  await disableSmoothScroll(page);
   await expect(rootFor(page)).toHaveAttribute("data-renderer", "ready", {
     timeout: 45000,
   });
@@ -33,26 +43,35 @@ async function angles(page: Page) {
     }));
 }
 async function visibleStage(page: Page) {
-  await rootFor(page).locator(".transmission-stage").scrollIntoViewIfNeeded();
+  await showModel(rootFor(page).locator(".transmission-canvas"));
 }
 
 test("transmissão: neutro, ré, marcha direta, embreagem e pausa controlam o movimento real", async ({
   page,
 }) => {
   await ready(page);
+  const motion = expect.configure({ timeout: 15000 });
   const root = rootFor(page),
     host = root.locator(".transmission-canvas");
   const initial = await angles(page);
-  await expect
+  await motion
     .poll(async () => (await angles(page)).input)
     .toBeGreaterThan(initial.input + 0.02);
+  await page.evaluate(() => window.__modelVisibilityBatch([true, false]));
+  const outside = await angles(page);
+  await page.waitForTimeout(180);
+  expect(await angles(page)).toEqual(outside);
+  await page.evaluate(() => window.__modelVisibilityBatch([false, true]));
+  await motion
+    .poll(async () => (await angles(page)).input)
+    .toBeGreaterThan(outside.input + 0.02);
   await root
     .getByRole("button", { name: "Selecionar Neutro", exact: true })
     .click();
   await expect(host).toHaveAttribute("data-gear", "N");
   await visibleStage(page);
   const neutral = await angles(page);
-  await expect
+  await motion
     .poll(async () => (await angles(page)).input)
     .toBeGreaterThan(neutral.input + 0.03);
   expect((await angles(page)).output).toBeCloseTo(neutral.output, 8);
@@ -65,8 +84,9 @@ test("transmissão: neutro, ré, marcha direta, embreagem e pausa controlam o mo
   await root.getByRole("checkbox", { name: "Embreagem acoplada" }).check();
   await expect(host).toHaveAttribute("data-gear", "R");
   await visibleStage(page);
+  await expect(host).toHaveAttribute("data-clutch-engaged", "true");
   const reverse = await angles(page);
-  await expect
+  await motion
     .poll(async () => (await angles(page)).output)
     .toBeLessThan(reverse.output - 0.02);
   await root
@@ -75,8 +95,9 @@ test("transmissão: neutro, ré, marcha direta, embreagem e pausa controlam o mo
   await root.getByRole("checkbox", { name: "Embreagem acoplada" }).check();
   await expect(host).toHaveAttribute("data-gear", "4");
   await visibleStage(page);
+  await expect(host).toHaveAttribute("data-clutch-engaged", "true");
   const direct = await angles(page);
-  await expect
+  await motion
     .poll(async () => (await angles(page)).input)
     .toBeGreaterThan(direct.input + 0.03);
   const after = await angles(page);
@@ -86,11 +107,13 @@ test("transmissão: neutro, ré, marcha direta, embreagem e pausa controlam o mo
   );
   await root.getByRole("checkbox", { name: "Embreagem acoplada" }).uncheck();
   await visibleStage(page);
+  await expect(host).toHaveAttribute("data-clutch-engaged", "false");
   const off = await angles(page);
   await page.waitForTimeout(180);
   expect(await angles(page)).toEqual(off);
   await root.getByRole("checkbox", { name: "Embreagem acoplada" }).check();
   await root.getByRole("button", { name: "Ⅱ Pausar", exact: true }).click();
+  await expect(host).toHaveAttribute("data-animation-paused", "true");
   const stopped = await angles(page);
   await page.waitForTimeout(180);
   expect(await angles(page)).toEqual(stopped);

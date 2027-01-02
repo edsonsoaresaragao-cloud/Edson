@@ -1,6 +1,12 @@
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { installSpeech } from "./support/part-narration";
 import { starterParts, starterStages } from "../../src/lib/starter-parts";
+import {
+  disableSmoothScroll,
+  installVisibilityBatch,
+  showModel,
+} from "./support/model-motion";
 const path = process.env.STARTER_PREVIEW_PATH || "/categorias/motor-de-partida";
 test.setTimeout(120000);
 
@@ -112,7 +118,31 @@ test("movimento real altera a imagem e a pausa mantém o quadro", async ({
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
+  // A voz real do sistema pode falhar no Chromium do CI e deslocar a etapa.
+  // Como nos testes de transmissão, mantenha a narração determinística.
+  await installSpeech(page, true);
+  await page.addInitScript(() => {
+    const original = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (
+      this: HTMLCanvasElement,
+      kind: string,
+      ...args: unknown[]
+    ) {
+      // Leia os pixels realmente renderizados (não o layout da página).
+      // Esta opção é exclusiva do teste e não altera os modelos ou sua física.
+      if (["webgl", "webgl2", "experimental-webgl"].includes(kind)) {
+        const options = (args[0] || {}) as WebGLContextAttributes;
+        return Reflect.apply(original, this, [
+          kind,
+          { ...options, preserveDrawingBuffer: true },
+        ]);
+      }
+      return Reflect.apply(original, this, [kind, ...args]);
+    } as typeof original;
+  });
+  await installVisibilityBatch(page, ".starter-explorer .suspension-canvas");
   await page.goto(path);
+  await disableSmoothScroll(page);
   const root = page.locator(".starter-explorer");
   await expect(root).toHaveAttribute("data-renderer", "ready", {
     timeout: 45000,
@@ -122,26 +152,43 @@ test("movimento real altera a imagem e a pausa mantém o quadro", async ({
     .click();
   await root.locator(".starter-steps button").nth(2).click();
   await root.getByRole("slider", { name: /Velocidade didática/ }).press("End");
-  const stage = root.locator(".starter-stage");
-  const before = await stage.screenshot();
+  const stage = root.locator(".starter-stage"),
+    host = stage.locator(".suspension-canvas"),
+    canvas = host.locator("canvas");
+  const animationTime = () => host.evaluate((element) => Number(element.dataset.animationTime));
+  // O framebuffer WebGL não inclui cabeçalho fixo, voz, scroll ou WhatsApp.
+  // A igualdade continua exata, pixel a pixel do modelo em movimento/pausa.
+  const snapshot = () =>
+    canvas.evaluate((element) => (element as HTMLCanvasElement).toDataURL("image/png"));
+  await showModel(host);
+  await expect(host).toHaveAttribute("data-animation-paused", "true");
+  const before = await snapshot();
+  const start = await animationTime();
   await root.getByRole("button", { name: "▶ Reproduzir", exact: true }).click();
-  await stage.scrollIntoViewIfNeeded();
-  // Let real frames run between captures; repeated screenshots can throttle
-  // software WebGL on CI. The step callback comes from the animated model.
+  await showModel(host);
+  await expect(host).toHaveAttribute("data-animation-paused", "false");
+  await expect.poll(animationTime, { timeout: 15000 }).toBeGreaterThan(start + 0.1);
+  await page.evaluate(() => window.__modelVisibilityBatch([true, false]));
+  const outside = await animationTime();
+  await page.waitForTimeout(180);
+  expect(await animationTime()).toBe(outside);
+  await page.evaluate(() => window.__modelVisibilityBatch([false, true]));
+  await expect.poll(animationTime, { timeout: 15000 }).toBeGreaterThan(outside + 0.1);
+  // O callback da etapa também vem do modelo em movimento.
   await expect(root.locator(".starter-phase h3")).not.toHaveText(
-    "Motor em partida",
-    { timeout: 45000 },
+    "Motor em partida", { timeout: 45000 },
   );
   await root.getByRole("button", { name: "Ⅱ Pausar", exact: true }).click();
-  const still = await stage.screenshot();
-  expect(still.equals(before)).toBe(false);
-  await page.evaluate(
-    () =>
-      new Promise<void>((resolve) =>
-        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
-      ),
-  );
-  expect((await stage.screenshot()).equals(still)).toBe(true);
+  await expect(host).toHaveAttribute("data-animation-paused", "true");
+  await showModel(host);
+  const stillTime = await animationTime();
+  const still = await snapshot();
+  expect(before).toMatch(/^data:image\/png;base64,/);
+  expect(still).toMatch(/^data:image\/png;base64,/);
+  expect(still).not.toBe(before);
+  await page.waitForTimeout(180);
+  expect(await animationTime()).toBe(stillTime);
+  expect(await snapshot()).toBe(still);
 });
 
 test("sem WebGL mantém desenho, imagens, seleção e etapas manuais", async ({

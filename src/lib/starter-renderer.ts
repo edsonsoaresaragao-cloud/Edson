@@ -153,29 +153,38 @@ export function createStarterRenderer(
       !paused && !reduced.matches && visible && !document.hidden,
     );
     annotate();
+    host.dataset.animationTime = String(time);
+    host.dataset.animationPaused = String(paused);
     drawing = false;
   }
   function tick(now: number) {
-    if (disposed) return;
+    if (disposed || !canMove()) return;
     frame = requestAnimationFrame(tick);
     if (last && now - last < 32) return;
     if (last) time += (Math.min(now - last, 100) / 1000) * state.speed;
     last = now;
     render();
   }
-  function sync() {
-    cancelAnimationFrame(frame);
-    last = 0;
-    render();
-    if (
+  function canMove() {
+    return (
       !disposed &&
       !paused &&
       state.speed > 0 &&
       !reduced.matches &&
       visible &&
       !document.hidden
-    )
+    );
+  }
+  function sync() {
+    if (disposed) return;
+    cancelAnimationFrame(frame);
+    frame = 0;
+    last = 0;
+    render();
+    if (canMove()) {
+      last = performance.now();
       frame = requestAnimationFrame(tick);
+    }
   }
   function resize() {
     const w = host.clientWidth || 700,
@@ -189,7 +198,12 @@ export function createStarterRenderer(
   const size = new ResizeObserver(resize);
   size.observe(host);
   const visibility = new IntersectionObserver((entries) => {
-    visible = entries[0].isIntersecting;
+    const entry = entries.at(-1);
+    if (!entry) return;
+    const nextVisible = entry.isIntersecting;
+    host.dataset.animationVisible = String(nextVisible);
+    if (visible === nextVisible) return;
+    visible = nextVisible;
     sync();
   });
   visibility.observe(host);
@@ -282,6 +296,7 @@ export function createStarterRenderer(
       else render();
     },
     setPaused(value: boolean) {
+      if (paused !== value && value) studio.invalidateShadows();
       paused = value;
       sync();
     },
