@@ -179,6 +179,33 @@ class TechnicianAlias(models.Model):
         ]
 
 
+class TechnicianWeeklyGoal(models.Model):
+    """Negotiated plates per week, effective from a Monday until a later entry."""
+
+    technician = models.ForeignKey(
+        Technician, on_delete=models.PROTECT, related_name="weekly_goals"
+    )
+    valid_from = models.DateField("Válida a partir da semana")
+    # Null ends a previous goal without rewriting the weeks it covered.
+    plates = models.PositiveIntegerField(
+        "Placas negociadas por semana", null=True, blank=True
+    )
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="technician_goal_changes",
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["technician_id", "valid_from"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["technician", "valid_from"], name="uniq_technician_goal_week"
+            )
+        ]
+
+
 class SupplierTechnicianReference(models.Model):
     tax_id = models.CharField(
         max_length=14,

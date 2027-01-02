@@ -1,0 +1,99 @@
+"""Weekly negotiated plates by technician, kept by effective Monday."""
+
+from datetime import date, timedelta
+
+from django.core.exceptions import ValidationError
+from django.contrib.contenttypes.models import ContentType
+from django.db import transaction
+from django.db.models import OuterRef, Subquery
+from django.utils import timezone
+
+from audits.models import AuditEvent
+from .models import Technician, TechnicianWeeklyGoal
+from .technician_directory import _require_admin
+
+MAX_WEEKLY_GOAL = 99999
+GOAL_ACTION = "technician.goal"
+
+
+def week_start(day=None):
+    day = day or timezone.localdate()
+    return day - timedelta(days=day.weekday())
+
+
+def with_weekly_goal(technicians, monday):
+    return technicians.annotate(
+        weekly_goal=Subquery(
+            TechnicianWeeklyGoal.objects.filter(
+                technician=OuterRef("pk"), valid_from__lte=monday
+            )
+            .order_by("-valid_from")
+            .values("plates")[:1]
+        )
+    )
+
+
+def effective_goal(technician, monday):
+    return (
+        TechnicianWeeklyGoal.objects.filter(
+            technician=technician, valid_from__lte=monday
+        )
+        .order_by("-valid_from")
+        .values_list("plates", flat=True)
+        .first()
+    )
+
+
+def goal_changes(technician):
+    events = list(
+        AuditEvent.objects.filter(
+            action=GOAL_ACTION,
+            content_type=ContentType.objects.get_for_model(Technician),
+            object_id=technician.pk,
+        ).select_related("user")[:20]
+    )
+    for event in events:
+        event.valid_from = date.fromisoformat(event.after["valid_from"])
+    return events
+
+
+@transaction.atomic
+def set_weekly_goal(*, actor, technician, plates, valid_from=None):
+    """Record a change only from the current week on; earlier weeks are immutable."""
+    _require_admin(actor)
+    if plates is not None and (
+        isinstance(plates, bool)
+        or not isinstance(plates, int)
+        or not 0 <= plates <= MAX_WEEKLY_GOAL
+    ):
+        raise ValidationError(
+            {"weekly_goal": "Informe um número inteiro maior ou igual a zero."}
+        )
+    current_week = week_start()
+    monday = week_start(valid_from) if valid_from else current_week
+    Technician.objects.select_for_update().get(pk=technician.pk)
+    previous = effective_goal(technician, max(monday, current_week))
+    if plates is None and previous is None:
+        return False
+    if monday < current_week:
+        raise ValidationError(
+            {
+                "goal_valid_from": "Escolha a semana atual ou uma semana futura. "
+                "Semanas anteriores não podem ser alteradas."
+            }
+        )
+    if plates == previous:
+        return False
+    TechnicianWeeklyGoal.objects.update_or_create(
+        technician=technician,
+        valid_from=monday,
+        defaults={"plates": plates, "updated_by": actor},
+    )
+    AuditEvent.log(
+        actor,
+        GOAL_ACTION,
+        technician,
+        {"plates": previous},
+        {"plates": plates, "valid_from": monday.isoformat()},
+    )
+    return True
